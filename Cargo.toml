@@ -1,0 +1,42 @@
+[package]
+name = "novel-studio"
+version = "1.0.0"
+edition = "2024"
+description = "Novel Studio — Local-first AI Novel Creation Workspace (Rust + GPUI native)"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+gpui = "0.3"
+# Wayland is the primary Linux backend (Niri); x11 is enabled as a
+# fallback for X11 sessions. Without these features the binary starts
+# but never connects to a display server / shows no window (v0.5.0 bug
+# found in real-device testing — Xvfb smoke only checked the process
+# stayed alive, not that a window appeared).
+gpui_platform = { version = "0.3", features = ["wayland", "x11"] }
+gpui-component = "1.1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+# v0.7.0 export deliverability:
+# - subsetter (MIT OR Apache-2.0, typst project): true glyph subsetting of
+#   TrueType/CFF OpenType fonts for PDF embedding. default-features=false
+#   drops the variable-fonts stack (skrifa/write-fonts/kurbo) we do not need.
+subsetter = { version = "0.2", default-features = false }
+# - ttf-parser (MIT OR Apache-2.0): cmap/hmtx/head metrics of the system
+#   CJK font so PDF layout uses real glyph advances.
+ttf-parser = "0.25"
+# - flate2 (MIT OR Apache-2.0, pure-Rust miniz backend): DEFLATE for
+#   DOCX/ODT entries and PDF streams (font subset, content, images).
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+
+# v0.9.0 R-33 encrypted backup: Argon2id KDF + ChaCha20-Poly1305 AEAD
+# (RustCrypto, MIT OR Apache-2.0). Password only in memory.
+argon2 = "0.5"
+# v0.9.1 R-15 project find/replace: real regex (already in the
+# dependency graph transitively; direct dep pins the same version).
+regex = "1.13"
+chacha20poly1305 = "0.10"
+
+[profile.dev]
+debug = 1

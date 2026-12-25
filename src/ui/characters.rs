@@ -1,0 +1,405 @@
+//! Characters page, relation graph and relation manager.
+
+use super::*;
+
+impl NovelStudio {
+    pub(crate) fn view_characters(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut page = div()
+            .flex_1()
+            .id("characters-page")
+            .overflow_y_scroll()
+            .p(px(space::S4))
+            .flex()
+            .flex_col()
+            .gap(px(space::S4));
+        // relation graph (v0.3.0): canvas lines + absolutely positioned nodes
+        if let Some(p) = &self.project {
+            let chars = p.characters();
+            let relations = p.relations();
+            if chars.len() >= 2 {
+                page = page.child(self.relation_graph(t, cx, &chars, &relations));
+            } else if !chars.is_empty() {
+                page = page.child(card(t)
+                    .child(section_title(t, "人物关系图 Relation Graph"))
+                    .child(div().text_size(px(text_size::SM)).text_color(t.text_muted)
+                        .child("至少需要 2 个人物才能显示关系图。")));
+            }
+        }
+        // card grid (rows of cards)
+        if let Some(p) = &self.project {
+            let chars = p.characters();
+            if chars.is_empty() {
+                page = page.child(
+                    div()
+                        .text_size(px(text_size::BASE))
+                        .text_color(t.text_muted)
+                        .child("暂无人物，在左侧 Explorer 新建。"),
+                );
+            }
+            let char_page = self.list_pages.get("characters").copied().unwrap_or(0);
+            let (char_slice, char_win) = crate::paging::page_slice(&chars, char_page, 12);
+            for chunk in char_slice.chunks(3) {
+                let mut row = div().flex().gap(px(space::S3));
+                for c in chunk {
+                    let id = c.id.clone();
+                    let appearances = p.character_appearances(&c.name);
+                    row = row.child(
+                        card(t)
+                            .flex_1()
+                            .id(SharedString::from(format!("char-card-{}", c.id)))
+                            .cursor_pointer()
+                            .hover(|s| s.bg(t.bg_hover))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.open_character(id.clone(), window, cx);
+                                cx.notify();
+                            }))
+                            .child(
+                                div()
+                                    .text_size(px(text_size::LG))
+                                    .text_color(t.text_primary)
+                                    .child(c.name.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(text_size::SM))
+                                    .text_color(t.text_secondary)
+                                    .child(format!("{} · {}", c.identity, c.status)),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(text_size::SM))
+                                    .text_color(t.text_muted)
+                                    .child(c.personality.chars().take(60).collect::<String>()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(text_size::XS))
+                                    .text_color(t.text_muted)
+                                    .child(format!("出场章节：{}", appearances.join("、"))),
+                            ),
+                    );
+                }
+                page = page.child(row);
+            }
+            if char_win.total_pages > 1 {
+                page = page.child(pager(t, cx, "characters", char_win));
+            }
+        }
+        // detail editor
+        if self.sel_character.is_some() {
+            page =
+                page.child(
+                    card(t)
+                        .child(section_title(t, "人物详情（自动保存）"))
+                        .child(
+                            div()
+                                .flex()
+                                .gap(px(space::S3))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .flex()
+                                        .flex_col()
+                                        .gap(px(space::S1))
+                                        .child(field_label(t, "姓名"))
+                                        .child(Input::new(&self.char_name)),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .flex()
+                                        .flex_col()
+                                        .gap(px(space::S1))
+                                        .child(field_label(t, "别名"))
+                                        .child(Input::new(&self.char_aliases)),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(90.0))
+                                        .flex()
+                                        .flex_col()
+                                        .gap(px(space::S1))
+                                        .child(field_label(t, "年龄"))
+                                        .child(Input::new(&self.char_age)),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .gap(px(space::S3))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .flex()
+                                        .flex_col()
+                                        .gap(px(space::S1))
+                                        .child(field_label(t, "身份 / 角色定位"))
+                                        .child(Input::new(&self.char_identity)),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .flex()
+                                        .flex_col()
+                                        .gap(px(space::S1))
+                                        .child(field_label(t, "当前状态"))
+                                        .child(Input::new(&self.char_status)),
+                                ),
+                        )
+                        .child(field_label(t, "目标与动机"))
+                        .child(Input::new(&self.char_goal))
+                        .child(field_label(t, "性格"))
+                        .child(
+                            div()
+                                .h(px(70.0))
+                                .child(Textarea::new(&self.char_personality).h_full()),
+                        )
+                        .child(field_label(t, "背景"))
+                        .child(
+                            div()
+                                .h(px(90.0))
+                                .child(Textarea::new(&self.char_background).h_full()),
+                        )
+                        .child(field_label(t, "人际关系"))
+                        .child(
+                            div()
+                                .h(px(70.0))
+                                .child(Textarea::new(&self.char_relationships).h_full()),
+                        )
+                        .child(field_label(t, "人物弧线 / 外貌 / 优点 / 缺点"))
+                        .child(
+                            div()
+                                .h(px(90.0))
+                                .child(Textarea::new(&self.char_arc).h_full()),
+                        )
+                        .child(self.relation_manager(t, cx))
+                        .child(btn(t, "delete-character", "删除此人物", false).on_click(
+                            cx.listener(|this, _, _, cx| {
+                                if let Some(id) = &this.sel_character {
+                                    this.confirm_delete = Some(format!("character:{id}"));
+                                }
+                                cx.notify();
+                            }),
+                        )),
+                );
+        }
+        page = page.child(self.entity_panel(t, cx));
+        page
+    }
+
+    pub(crate) fn relation_graph(
+        &self,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+        chars: &[Character],
+        relations: &[store::Relation],
+    ) -> impl IntoElement {
+        // v0.7.0: zoom/pan/search/filter-by-identity/collapse-by-
+        // identity/auto-layout via the shared graph engine.
+        let nodes: Vec<crate::graph::GNode> = chars.iter().map(|c| {
+            let identity = if c.identity.trim().is_empty() {
+                "未填身份".to_string()
+            } else {
+                c.identity.trim().to_string()
+            };
+            crate::graph::GNode {
+                id: c.id.clone(),
+                label: c.name.clone(),
+                filter_key: identity.clone(),
+                group: identity,
+            }
+        }).collect();
+        let edges: Vec<crate::graph::GEdge> = relations.iter().map(|r| {
+            crate::graph::GEdge {
+                from: r.from_id.clone(),
+                to: r.to_id.clone(),
+                label: r.kind.clone(),
+            }
+        }).collect();
+        let (filter_keys, group_keys) = chip_keys(&nodes);
+        let query = self.char_graph_search.read(cx).value().to_string();
+        let (view_w, view_h) = (760.0f32, 380.0f32);
+        let prep = self.prepare_graph(
+            "characters", nodes, edges, &query, 118.0, 44.0, view_w, view_h);
+        let hit_count = if query.trim().is_empty() { None } else { Some(prep.hits.len()) };
+        let idx = |id: &str| prep.nodes.iter().position(|n| n.id == id);
+        let lines: Vec<((f32, f32), (f32, f32))> = prep.edges.iter()
+            .filter_map(|e| Some((prep.screen_pos[idx(&e.from)?],
+                                  prep.screen_pos[idx(&e.to)?])))
+            .filter(|(a, b)| {
+                crate::graph::in_viewport(a.0, a.1, view_w, view_h, 140.0)
+                    || crate::graph::in_viewport(b.0, b.1, view_w, view_h, 140.0)
+            })
+            .collect();
+        let line_color = t.accent;
+        let mut graph = self.graph_pan_zoom(
+            div().relative().w(px(view_w)).h(px(view_h)).overflow_hidden()
+                .rounded(px(radius::LG)).bg(t.bg_panel)
+                .border_1().border_color(t.border),
+            "characters", cx, (view_w / 2.0, view_h / 2.0),
+        )
+        .child(
+            gpui::canvas(
+                move |bounds, _, _| (bounds, lines),
+                move |_, (bounds, lines), window, _| {
+                    for ((x1, y1), (x2, y2)) in lines {
+                        let mut builder = PathBuilder::stroke(px(1.5));
+                        builder.move_to(point(bounds.origin.x + px(x1), bounds.origin.y + px(y1)));
+                        builder.line_to(point(bounds.origin.x + px(x2), bounds.origin.y + px(y2)));
+                        if let Ok(path) = builder.build() {
+                            window.paint_path(path, line_color);
+                        }
+                    }
+                },
+            )
+            .absolute()
+            .inset_0(),
+        );
+        // relation kind labels at midpoints (culled with the nodes)
+        for e in &prep.edges {
+            if let (Some(i), Some(j)) = (idx(&e.from), idx(&e.to)) {
+                let (mx, my) = ((prep.screen_pos[i].0 + prep.screen_pos[j].0) / 2.0,
+                                (prep.screen_pos[i].1 + prep.screen_pos[j].1) / 2.0);
+                if !crate::graph::in_viewport(mx, my, view_w, view_h, 60.0) {
+                    continue;
+                }
+                graph = graph.child(
+                    div().absolute().left(px(mx - 34.0)).top(px(my - 9.0))
+                        .w(px(68.0)).text_center()
+                        .text_size(px(text_size::XS)).text_color(t.text_secondary)
+                        .child(if e.count > 1 {
+                            format!("{}×{}", e.label, e.count)
+                        } else {
+                            e.label.clone()
+                        }),
+                );
+            }
+        }
+        let searching = !query.trim().is_empty();
+        for (i, n) in prep.nodes.iter().enumerate() {
+            let (x, y) = prep.screen_pos[i];
+            if !crate::graph::in_viewport(x, y, view_w, view_h, 140.0) {
+                continue; // viewport culling: long graphs stay light
+            }
+            let hit = prep.hits.contains(&n.id);
+            let selected = !n.aggregate
+                && self.sel_character.as_deref() == Some(n.id.as_str());
+            let (node_id, group, aggregate) =
+                (n.id.clone(), n.group.clone(), n.aggregate);
+            let w = (if aggregate { 132.0 } else { 104.0 }) * prep.zoom;
+            graph = graph.child(
+                div()
+                    .id(SharedString::from(format!("graph-node-{}", n.id)))
+                    .absolute().left(px(x - w / 2.0)).top(px(y - 20.0 * prep.zoom))
+                    .w(px(w)).py(px(space::S2 * prep.zoom))
+                    .rounded(px(20.0))
+                    .bg(if selected || hit { t.accent } else { t.bg_card })
+                    .border(if hit { px(2.0) } else { px(1.0) })
+                    .border_color(if hit { t.amber } else { t.border })
+                    .when(searching && !hit, |d| d.opacity(0.35))
+                    .text_center()
+                    .text_size(px((text_size::SM * prep.zoom).clamp(9.0, 18.0)))
+                    .text_color(if selected || hit { t.bg_app } else { t.text_primary })
+                    .cursor_pointer().hover(|s| s.bg(t.bg_hover))
+                    .on_mouse_down(MouseButton::Left, cx.listener(
+                        |_, _, _, cx| cx.stop_propagation()))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if aggregate {
+                            this.graph_state_mut("characters").toggle_collapsed(&group);
+                        } else {
+                            this.open_character(node_id.clone(), window, cx);
+                        }
+                        cx.notify();
+                    }))
+                    .child(n.label.clone()),
+            );
+        }
+        card(t)
+            .child(section_title(t, "人物关系图 Relation Graph（点击节点打开详情，聚合节点点击展开）"))
+            .child(self.graph_toolbar(
+                t, cx, "characters", &self.char_graph_search,
+                "按身份筛选", &filter_keys, "按身份折叠", &group_keys, hit_count))
+            .child(graph)
+            .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                .child(format!(
+                    "共 {} 个人物 · 当前 {} 个节点（视口内渲染 {}）· {} 条结构化关系（在人物详情中增删）",
+                    prep.total, prep.nodes.len(), prep.rendered, relations.len())))
+    }
+
+    pub(crate) fn relation_manager(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut col = div().flex().flex_col().gap(px(space::S2))
+            .child(field_label(t, "结构化关系（关系图数据源）"));
+        let (Some(p), Some(sel)) = (&self.project, &self.sel_character) else {
+            return col;
+        };
+        let chars = p.characters();
+        let name_of = |id: &str| chars.iter().find(|c| c.id == id)
+            .map(|c| c.name.clone()).unwrap_or_else(|| "（已删除）".into());
+        let my_relations: Vec<_> = p.relations().into_iter()
+            .filter(|r| &r.from_id == sel || &r.to_id == sel).collect();
+        let rel_page = self.list_pages.get("relations").copied().unwrap_or(0);
+        let (rel_slice, rel_win) = crate::paging::page_slice(&my_relations, rel_page, 20);
+        for r in rel_slice {
+            let rid = r.id.clone();
+            col = col.child(
+                div().flex().items_center().gap(px(space::S2))
+                    .child(div().flex_1().text_size(px(text_size::SM)).text_color(t.text_secondary)
+                        .child(format!("{} —{}→ {}{}", name_of(&r.from_id), r.kind, name_of(&r.to_id),
+                            if r.description.is_empty() { String::new() } else { format!("：{}", r.description) })))
+                    .child(btn(t, SharedString::from(format!("del-rel-{rid}")), "删除关系", false)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(p) = this.project.as_mut() {
+                                let _ = p.delete_relation(&rid);
+                                this.status_msg = "关系已删除".into();
+                            }
+                            cx.notify();
+                        }))),
+            );
+        }
+        if rel_win.total_pages > 1 {
+            col = col.child(pager(t, cx, "relations", rel_win));
+        }
+        // add relation: cycle target + kind/description inputs
+        let others: Vec<&Character> = chars.iter().filter(|c| &c.id != sel).collect();
+        if !others.is_empty() {
+            let target_name = self.rel_target.as_ref()
+                .and_then(|id| others.iter().find(|c| &c.id == id))
+                .map(|c| c.name.clone())
+                .unwrap_or_else(|| others[0].name.clone());
+            let other_ids: Vec<String> = others.iter().map(|c| c.id.clone()).collect();
+            col = col.child(
+                div().flex().gap(px(space::S2)).items_center()
+                    .child(btn(t, "rel-target-cycle", format!("对象：{target_name}（点击切换）"), false)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let cur = this.rel_target.clone()
+                                .and_then(|id| other_ids.iter().position(|x| *x == id))
+                                .unwrap_or(0);
+                            this.rel_target = Some(other_ids[(cur + 1) % other_ids.len()].clone());
+                            cx.notify();
+                        })))
+                    .child(div().flex_1().child(Input::new(&self.rel_kind)))
+                    .child(div().flex_1().child(Input::new(&self.rel_desc)))
+                    .child(btn(t, "rel-add", "添加关系", true).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            let kind = this.rel_kind.read(cx).value().to_string();
+                            let desc = this.rel_desc.read(cx).value().to_string();
+                            if let (Some(sel), Some(p)) = (this.sel_character.clone(), this.project.as_mut()) {
+                                let target = this.rel_target.clone().or_else(|| {
+                                    p.characters().into_iter().find(|c| c.id != sel).map(|c| c.id)
+                                });
+                                if let Some(target) = target {
+                                    this.status_msg = match p.add_relation(&sel, &target,
+                                        if kind.trim().is_empty() { "关系" } else { kind.trim() }, desc.trim()) {
+                                        Ok(_) => "关系已添加".into(),
+                                        Err(e) => format!("添加失败: {e}"),
+                                    };
+                                }
+                            }
+                            cx.notify();
+                        },
+                    ))),
+            );
+        }
+        col
+    }
+}

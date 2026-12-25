@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-novel-studio-project">
+    <comment>Novel Studio project package</comment>
+    <comment xml:lang="zh_CN">Novel Studio 项目包</comment>
+    <glob pattern="*.novel"/>
+    <icon name="novel-studio"/>
+  </mime-type>
+</mime-info>

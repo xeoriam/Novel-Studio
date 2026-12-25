@@ -1,0 +1,344 @@
+//! Worldbuilding page and world graph.
+
+use super::*;
+
+impl NovelStudio {
+    pub(crate) fn view_world(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut page = div()
+            .flex_1()
+            .id("world-page")
+            .overflow_y_scroll()
+            .p(px(space::S4))
+            .flex()
+            .flex_col()
+            .gap(px(space::S4))
+            .child(
+                div().flex().items_center().gap(px(space::S3))
+                    .child(div().flex_1().text_size(px(text_size::LG))
+                        .text_color(t.text_primary).child("World 世界观"))
+                    .child(btn(t, "world-view-detail", "详情 Detail", !self.world_graph)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.world_graph = false; cx.notify();
+                        })))
+                    .child(btn(t, "world-view-graph", "关系图谱 Graph", self.world_graph)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.world_graph = true; cx.notify();
+                        }))),
+            );
+        if self.world_graph {
+            page = page.child(self.world_graph_view(t, cx));
+        }
+        if self.sel_world.is_none() {
+            return page.child(
+                div()
+                    .text_size(px(text_size::BASE))
+                    .text_color(t.text_muted)
+                    .child("在左侧分类树选择一个设定条目，或新建设定。状态：Draft 待确认 / Confirmed 已确认 / Deprecated 已废弃 / Conflicted 有冲突。"),
+            );
+        }
+        let status = self
+            .project
+            .as_ref()
+            .and_then(|p| {
+                p.world_entries()
+                    .into_iter()
+                    .find(|e| Some(&e.id) == self.sel_world.as_ref())
+            })
+            .map(|e| e.status)
+            .unwrap_or_else(|| "Draft".into());
+        page.child(
+            card(t)
+                .child(section_title(t, "设定详情（自动保存）"))
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(space::S3))
+                        .child(
+                            div()
+                                .flex_1()
+                                .flex()
+                                .flex_col()
+                                .gap(px(space::S1))
+                                .child(field_label(t, "分类 Category"))
+                                .child(Input::new(&self.world_category)),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .flex()
+                                .flex_col()
+                                .gap(px(space::S1))
+                                .child(field_label(t, "标题"))
+                                .child(Input::new(&self.world_title)),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .flex()
+                                .flex_col()
+                                .gap(px(space::S1))
+                                .child(field_label(t, "标签"))
+                                .child(Input::new(&self.world_tags)),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(space::S2))
+                        .child(field_label(t, "状态"))
+                        .child(
+                            btn(
+                                t,
+                                "cycle-world-status",
+                                format!("{status}（点击切换）"),
+                                false,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if let (Some(id), Some(p)) =
+                                    (this.sel_world.clone(), this.project.as_mut())
+                                {
+                                    if let Some(mut e) =
+                                        p.world_entries().into_iter().find(|e| e.id == id)
+                                    {
+                                        e.status = match e.status.as_str() {
+                                            "Draft" => "Confirmed".into(),
+                                            "Confirmed" => "Deprecated".into(),
+                                            "Deprecated" => "Conflicted".into(),
+                                            _ => "Draft".into(),
+                                        };
+                                        let _ = p.save_world_entry(&mut e);
+                                    }
+                                }
+                                cx.notify();
+                            })),
+                        ),
+                )
+                .child(field_label(t, "设定正文"))
+                .child(
+                    div()
+                        .h(px(320.0))
+                        .child(Textarea::new(&self.world_body).h_full()),
+                )
+                .child(
+                    btn(t, "delete-world", "删除此设定", false).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            if let Some(id) = &this.sel_world {
+                                this.confirm_delete = Some(format!("world:{id}"));
+                            }
+                            cx.notify();
+                        },
+                    )),
+                ),
+        ).child(self.entity_panel(t, cx))
+    }
+
+    /// Worldbuilding relation graph (v0.5.0; v0.7.0 zoom/pan/
+    /// search/filter-by-category/collapse-by-category/auto-layout):
+    /// nodes colored by category, stored links solid + body-mention
+    /// links derived.
+    pub(crate) fn world_graph_view(&self, t: &Tokens, cx: &mut Context<Self>) -> Div {
+        let mut col = div().flex().flex_col().gap(px(space::S3));
+        let Some(p) = &self.project else { return col };
+        let entries = p.world_entries();
+        let links = p.world_graph_links();
+        let categories: Vec<String> = {
+            let mut v: Vec<String> = Vec::new();
+            for e in &entries {
+                if !v.contains(&e.category) { v.push(e.category.clone()); }
+            }
+            v
+        };
+        let palette = [t.accent, t.green, t.amber, t.blue, t.red];
+        let color_of = |cat: &str| {
+            categories.iter().position(|c| c == cat)
+                .map(|i| palette[i % palette.len()]).unwrap_or(t.accent)
+        };
+        let nodes: Vec<crate::graph::GNode> = entries.iter().map(|e| {
+            crate::graph::GNode {
+                id: e.id.clone(),
+                label: e.title.clone(),
+                filter_key: e.category.clone(),
+                group: e.category.clone(),
+            }
+        }).collect();
+        let edges: Vec<crate::graph::GEdge> = links.iter().map(|l| {
+            crate::graph::GEdge {
+                from: l.from_id.clone(),
+                to: l.to_id.clone(),
+                label: if l.derived { "提及".into() } else { l.kind.clone() },
+            }
+        }).collect();
+        let (filter_keys, group_keys) = chip_keys(&nodes);
+        let query = self.world_graph_search.read(cx).value().to_string();
+        let (view_w, view_h) = (760.0f32, 380.0f32);
+        let prep = self.prepare_graph(
+            "world", nodes, edges, &query, 122.0, 44.0, view_w, view_h);
+        let hit_count = if query.trim().is_empty() { None } else { Some(prep.hits.len()) };
+        let derived_ids: Vec<(String, String)> = links.iter()
+            .filter(|l| l.derived)
+            .map(|l| (l.from_id.clone(), l.to_id.clone())).collect();
+        let idx = |id: &str| prep.nodes.iter().position(|n| n.id == id);
+        let lines: Vec<((f32, f32), (f32, f32), bool)> = prep.edges.iter()
+            .filter_map(|e| {
+                let derived = derived_ids.iter()
+                    .any(|(a, b)| a == &e.from && b == &e.to);
+                Some((prep.screen_pos[idx(&e.from)?],
+                      prep.screen_pos[idx(&e.to)?], derived))
+            })
+            .filter(|(a, b, _)| {
+                crate::graph::in_viewport(a.0, a.1, view_w, view_h, 140.0)
+                    || crate::graph::in_viewport(b.0, b.1, view_w, view_h, 140.0)
+            })
+            .collect();
+        let (solid, derived_c) = (t.accent, t.text_muted);
+        let mut graph = self.graph_pan_zoom(
+            div().relative().w(px(view_w)).h(px(view_h)).overflow_hidden()
+                .rounded(px(radius::LG)).bg(t.bg_panel)
+                .border_1().border_color(t.border),
+            "world", cx, (view_w / 2.0, view_h / 2.0),
+        )
+        .child(gpui::canvas(
+            move |bounds, _, _| (bounds, lines),
+            move |_, (bounds, lines), window, _| {
+                for ((x1, y1), (x2, y2), derived) in lines {
+                    let mut builder = PathBuilder::stroke(px(if derived { 1.0 } else { 1.8 }));
+                    builder.move_to(point(bounds.origin.x + px(x1), bounds.origin.y + px(y1)));
+                    builder.line_to(point(bounds.origin.x + px(x2), bounds.origin.y + px(y2)));
+                    if let Ok(path) = builder.build() {
+                        window.paint_path(path, if derived { derived_c } else { solid });
+                    }
+                }
+            },
+        ).absolute().inset_0());
+        let searching = !query.trim().is_empty();
+        for (i, n) in prep.nodes.iter().enumerate() {
+            let (x, y) = prep.screen_pos[i];
+            if !crate::graph::in_viewport(x, y, view_w, view_h, 140.0) {
+                continue;
+            }
+            let hit = prep.hits.contains(&n.id);
+            let selected = !n.aggregate
+                && self.sel_world.as_deref() == Some(n.id.as_str());
+            let (node_id, group, aggregate) =
+                (n.id.clone(), n.group.clone(), n.aggregate);
+            let w = (if aggregate { 132.0 } else { 112.0 }) * prep.zoom;
+            graph = graph.child(
+                div().id(SharedString::from(format!("wgraph-node-{}", n.id)))
+                    .absolute().left(px(x - w / 2.0)).top(px(y - 22.0 * prep.zoom))
+                    .w(px(w)).py(px(space::S2 * prep.zoom))
+                    .rounded(px(18.0))
+                    .bg(if selected || hit { color_of(&n.group) } else { t.bg_card })
+                    .border_2().border_color(color_of(&n.group))
+                    .when(searching && !hit, |d| d.opacity(0.35))
+                    .text_center()
+                    .text_size(px((text_size::SM * prep.zoom).clamp(9.0, 18.0)))
+                    .text_color(if selected || hit { t.bg_app } else { t.text_primary })
+                    .cursor_pointer().hover(|s| s.bg(t.bg_hover))
+                    .on_mouse_down(MouseButton::Left, cx.listener(
+                        |_, _, _, cx| cx.stop_propagation()))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if aggregate {
+                            this.graph_state_mut("world").toggle_collapsed(&group);
+                        } else {
+                            this.open_world(node_id.clone(), window, cx);
+                        }
+                        cx.notify();
+                    }))
+                    .child(n.label.clone()),
+            );
+        }
+        let stored = links.iter().filter(|l| !l.derived).count();
+        let derived = links.len() - stored;
+        col = col.child(
+            card(t)
+                .child(section_title(t, "世界观关系图谱 World Graph（节点按分类着色，点击打开详情，聚合节点点击展开）"))
+                .child(self.graph_toolbar(
+                    t, cx, "world", &self.world_graph_search,
+                    "按分类筛选", &filter_keys, "按分类折叠", &group_keys, hit_count))
+                .child(graph)
+                .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                    .child(format!(
+                        "共 {} 个设定 · 当前 {} 个节点（视口内渲染 {}）· {stored} 条结构化关联（粗线）· {derived} 条正文提及推导（细线）",
+                        prep.total, prep.nodes.len(), prep.rendered))),
+        );
+        // link manager
+        let title_of = |id: &str| entries.iter().find(|e| e.id == id)
+            .map(|e| e.title.clone()).unwrap_or_else(|| "（已删除）".into());
+        let mut mgr = card(t).child(section_title(t, "关联管理（结构化存储 world_links）"));
+        let stored_links: Vec<_> = links.iter().filter(|l| !l.derived).collect();
+        let wl_page = self.list_pages.get("world-links").copied().unwrap_or(0);
+        let (wl_slice, wl_win) = crate::paging::page_slice(&stored_links, wl_page, 20);
+        for l in wl_slice {
+            let lid = l.id.clone();
+            mgr = mgr.child(
+                div().flex().items_center().gap(px(space::S2))
+                    .child(div().flex_1().text_size(px(text_size::SM)).text_color(t.text_secondary)
+                        .child(format!("{} —{}→ {}{}", title_of(&l.from_id), l.kind,
+                            title_of(&l.to_id),
+                            if l.description.is_empty() { String::new() }
+                            else { format!("：{}", l.description) })))
+                    .child(btn(t, SharedString::from(format!("del-wlink-{lid}")), "删除关联", false)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(p) = this.project.as_mut() {
+                                let _ = p.delete_world_link(&lid);
+                                this.status_msg = "关联已删除".into();
+                            }
+                            cx.notify();
+                        }))),
+            );
+        }
+        if wl_win.total_pages > 1 {
+            mgr = mgr.child(pager(t, cx, "world-links", wl_win));
+        }
+        if entries.len() >= 2 {
+            let ids: Vec<String> = entries.iter().map(|e| e.id.clone()).collect();
+            let from_name = self.wlink_from.as_ref().map(|id| title_of(id))
+                .unwrap_or_else(|| entries[0].title.clone());
+            let to_name = self.wlink_to.as_ref().map(|id| title_of(id))
+                .unwrap_or_else(|| entries[1].title.clone());
+            let ids_from = ids.clone();
+            let ids_to = ids.clone();
+            mgr = mgr.child(
+                div().flex().gap(px(space::S2)).items_center()
+                    .child(btn(t, "wlink-from-cycle", format!("从：{from_name}（切换）"), false)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let cur = this.wlink_from.clone()
+                                .and_then(|id| ids_from.iter().position(|x| *x == id)).unwrap_or(0);
+                            this.wlink_from = Some(ids_from[(cur + 1) % ids_from.len()].clone());
+                            cx.notify();
+                        })))
+                    .child(div().text_color(t.text_muted).child("→"))
+                    .child(btn(t, "wlink-to-cycle", format!("到：{to_name}（切换）"), false)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let cur = this.wlink_to.clone()
+                                .and_then(|id| ids_to.iter().position(|x| *x == id)).unwrap_or(1);
+                            this.wlink_to = Some(ids_to[(cur + 1) % ids_to.len()].clone());
+                            cx.notify();
+                        })))
+                    .child(div().w(px(150.0)).child(Input::new(&self.wlink_kind)))
+                    .child(div().flex_1().child(Input::new(&self.wlink_desc)))
+                    .child(btn(t, "wlink-add", "添加关联", true).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            let kind = this.wlink_kind.read(cx).value().to_string();
+                            let desc = this.wlink_desc.read(cx).value().to_string();
+                            if let Some(p) = this.project.as_mut() {
+                                let entries = p.world_entries();
+                                let from = this.wlink_from.clone()
+                                    .unwrap_or_else(|| entries[0].id.clone());
+                                let to = this.wlink_to.clone()
+                                    .unwrap_or_else(|| entries[1].id.clone());
+                                this.status_msg = match p.add_world_link(&from, &to,
+                                    kind.trim(), desc.trim()) {
+                                    Ok(_) => "关联已添加".into(),
+                                    Err(e) => format!("添加失败: {e}"),
+                                };
+                            }
+                            cx.notify();
+                        },
+                    ))),
+            );
+        }
+        col.child(mgr)
+    }
+}

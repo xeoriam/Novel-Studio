@@ -1,0 +1,40 @@
+# Flatpak manifest (v1.0 R-40). Build:
+#   flatpak-builder --user --install --force-clean build-dir \
+#     packaging/org.novelstudio.NovelStudio.yml
+# Sandbox limits (honest): filesystem=home gives project access;
+# host Git/Restic/Ollama binaries are NOT visible inside the
+# sandbox unless flatpak-spawn --host is granted (not granted by
+# default — those integrations degrade to "tool not found" with
+# guidance). Network is shared only for the local Ollama endpoint;
+# the app itself never phones home.
+app-id: org.novelstudio.NovelStudio
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: novel-studio
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --filesystem=home
+  - --share=network
+  - --talk-name=org.freedesktop.portal.Desktop
+modules:
+  - name: novel-studio
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/novel-studio/cargo
+    build-commands:
+      - cargo build --release --offline
+      - install -Dm755 target/release/novel-studio /app/bin/novel-studio
+      - install -Dm644 novel-studio.desktop /app/share/applications/org.novelstudio.NovelStudio.desktop
+      - install -Dm644 assets/icons/pen-line.svg /app/share/icons/hicolor/scalable/apps/org.novelstudio.NovelStudio.svg
+      - install -Dm644 packaging/novel-studio-mime.xml /app/share/mime/packages/org.novelstudio.NovelStudio.xml
+    sources:
+      - type: dir
+        path: ..

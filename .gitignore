@@ -1,0 +1,7 @@
+/target
+*.tar.gz
+/tests/screenshots/out/
+
+# 本地收藏与预览，不入库
+/design/
+/preview/

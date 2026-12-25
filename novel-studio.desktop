@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Novel Studio
+Comment=Local-first AI novel creation workspace
+Comment[zh_CN]=本地优先的 AI 小说创作工作空间
+Exec=novel-studio
+Icon=novel-studio
+Terminal=false
+Categories=Office;TextEditor;
+Keywords=novel;writing;fiction;manuscript;editor;
+Keywords[zh_CN]=小说;写作;创作;原稿;编辑器;
+MimeType=application/x-novel-studio-project;text/markdown;
+StartupWMClass=novel-studio
