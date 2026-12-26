@@ -364,6 +364,9 @@ pub struct LayoutConfig {
     /// v1.0 R-37 accessibility/i18n settings.
     #[serde(default)]
     pub a11y: crate::a11y::A11ySettings,
+    /// v1.1.0 Nocturne Desk preferences (layout only, never project DB).
+    #[serde(default)]
+    pub nocturne: crate::nocturne::NocturneConfig,
 }
 fn default_theme() -> String { "auto".into() }
 fn default_true() -> bool { true }
@@ -396,7 +399,8 @@ impl Default for LayoutConfig {
                focus_theme: "warm".into(), session_word_goal: 1000,
                backup_reminder_days: 7,
                restic_repo: String::new(), restic_password_file: String::new(),
-               a11y: crate::a11y::A11ySettings::default() }
+               a11y: crate::a11y::A11ySettings::default(),
+               nocturne: crate::nocturne::NocturneConfig::default() }
     }
 }
 impl LayoutConfig {

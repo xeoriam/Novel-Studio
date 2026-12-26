@@ -1,4 +1,4 @@
-# Novel Studio v1.0.0 — License Notice / 许可说明
+# Novel Studio v1.1.0 — License Notice / 许可说明
 
 ## Novel Studio 本身
 
@@ -17,6 +17,20 @@ Novel Studio 以 **MIT OR Apache-2.0** 双重许可发布（见 `Cargo.toml` 的
 License**。完整许可文本见随包附带的 `assets/icons/LICENSE-lucide.txt`
 （经 `install.sh` 安装后位于 `~/.local/share/novel-studio/icons/LICENSE-lucide.txt`）。
 再分发这些图标时，请保留该许可文件中的版权与许可声明。
+
+## 打字机音效录音（v1.1.0）
+
+`assets/sounds/` 中的 9 个 WAV 切片（key-1..6、space、backspace、return）
+剪辑自真实录音 **“WWS Typewriter.ogg”**（Erika 5 机械打字机，录音者
+Work With Sounds / Konrad Gutkowski），以 **Creative Commons Attribution
+4.0 International (CC BY 4.0)** 许可发布，源文件：
+https://commons.wikimedia.org/wiki/File:WWS_Typewriter.ogg
+许可文本：https://creativecommons.org/licenses/by/4.0/
+本软件对录音所做的修改：截取片段、淡入淡出、音量归一化、转单声道 WAV。
+行末铃、Tab、棘轮、擒纵等事件无已核实录音，保持静音，未使用合成音。
+Freesound 上核实为 CC0 的候选录音（ramsamba 的 Typewriter Bell /
+Carriage Return、keithpeter 的 Olivetti Lettera 22）因下载需账号登录
+未接入，登记见 Studio 面板音效来源表。
 
 ## 第三方 Rust 依赖
 

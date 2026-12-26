@@ -65,6 +65,8 @@ impl NovelStudio {
                     ),
             ),
         );
+        // v1.1.0 Studio parameter panel (Nocturne Desk)
+        page = page.child(self.studio_panel(t, cx));
         // v0.6.0: version + data safety (trash / backup / integrity)
         {
             let mut safety = card(t)

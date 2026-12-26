@@ -110,6 +110,21 @@ impl Tokens {
         }
     }
 
+    /// v1.1.0 Nocturne Desk theme tokens (S1).
+    pub fn desk(theme: crate::nocturne::DeskTheme) -> Self {
+        let p = crate::nocturne::desk_palette(theme);
+        Self {
+            bg_app: rgb(p.bg_app).into(), bg_sidebar: rgb(p.bg_sidebar).into(),
+            bg_panel: rgb(p.bg_panel).into(), bg_card: rgb(p.bg_card).into(),
+            bg_hover: rgb(p.bg_hover).into(), border: rgb(p.border).into(),
+            text_primary: rgb(p.text_primary).into(),
+            text_secondary: rgb(p.text_secondary).into(),
+            text_muted: rgb(p.text_muted).into(), accent: rgb(p.accent).into(),
+            green: rgb(p.green).into(), amber: rgb(p.amber).into(),
+            red: rgb(p.red).into(), blue: rgb(p.blue).into(), gray: rgb(p.gray).into(),
+        }
+    }
+
     pub fn of(kind: ThemeKind) -> Self {
         match kind {
             ThemeKind::Dark => Self::dark(),
@@ -203,6 +218,16 @@ pub fn audit_pairs() -> Vec<(&'static str, Vec<(&'static str, u32, u32)>)> {
         ("muted on card", 0x333333, 0xf7f7f7),
         ("accent on app", 0x3d2bb3, 0xffffff),
     ];
-    vec![("dark", dark), ("light", light),
-         ("high-contrast dark", hc_dark), ("high-contrast light", hc_light)]
+    let mut out: Vec<(&'static str, Vec<(&'static str, u32, u32)>)> = vec![
+        ("dark", dark), ("light", light),
+        ("high-contrast dark", hc_dark), ("high-contrast light", hc_light)];
+    // v1.1.0: desk themes x papers (labels leaked once, bounded set)
+    for (theme, pairs) in crate::nocturne::desk_audit_pairs() {
+        let theme: &'static str = Box::leak(theme.into_boxed_str());
+        let pairs = pairs.into_iter().map(|(label, fg, bg)| {
+            (Box::leak(label.into_boxed_str()) as &'static str, fg, bg)
+        }).collect();
+        out.push((theme, pairs));
+    }
+    out
 }

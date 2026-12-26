@@ -1,10 +1,37 @@
-# Novel Studio v1.0.0（专业化：R-11/R-22/R-26/R-37/R-40）
+# Novel Studio v1.1.0（Nocturne Desk UI 与动效：GPUI 原生 2.5D）
 
 Local-first AI 小说创作工作空间。**Rust + GPUI 原生桌面应用**（不是网页套壳、不用 WebView），Linux / Wayland / Niri 优先。所有数据保存在本地，不联网、不注册、无遥测；AI 只能提出建议，未经确认不得覆盖原稿。
 
 需求与设计文档：[PRD.md](PRD.md) · [SUMMARY.md](SUMMARY.md) · [UI_SPEC.md](UI_SPEC.md) · [TODO.md](TODO.md)
 
 > 技术栈说明：PRD/UI_SPEC 原推荐 Tauri 2 + React，用户已明确改定为 Rust + GPUI 原生实现。UI_SPEC 的 CSS Variables/Token 已翻译为 Rust 主题常量（`src/theme.rs`）；图标为 Lucide 官方 SVG（ISC 许可，`assets/icons/`，含 LICENSE 文件），嵌入二进制由 GPUI SVG 元素渲染。
+
+## 功能（v1.1.0 Nocturne Desk UI 与动效）
+
+用户裁决 GPUI 原生实现（不换 Tauri/WebView），音效只用真实免版权/可商用录音、
+找不到留空绝不合成。指导与探针结论：docs/V1.1.0-UI与动效工程指导.md 附录。
+
+- **三主题** Paper & Ink（默认）/ Midnight Study / Moonlit Poetry：主题=纸+灯+音色组合；
+  旧 Auto/Dark/Light 保留为「现代」安全阀，Studio 一键切回 v1.0 外观。
+- **六种纸** 葱皮/棉/直纹/羊皮/仿犊皮/夜纸（+无纹理回滚）：程序化纤维固定 seed、
+  纸宽 520–960、行高 1.75–1.9、色温/纤维/做旧可调；文字层独立锐利，纹理只做背景。
+- **四灯** 字头聚焦灯/字车灯/台灯（拉绳开关）/窗格月光（列数 1–6、倾斜 ±35°）：
+  平方反比+Lambert 衰减、浮尘可关、对比度下限保护（正文 ≥4.5:1，审计含灯光极值）。
+- **机械动效** 字车逐列弹簧（过冲 ≤1.5%）、字头敲击、回车回位+滚筒、退格短击、
+  连续输入合并（<25ms/粘贴只追位置，输入不排队）、桌景 Full/Platen only/Hidden、弹簧可调。
+- **墨与音效** 墨滴/羽毛笔/竖线/块状光标、墨迹沉降；真实录音 Erika 5 打字机
+  （Work With Sounds / Konrad Gutkowski，CC BY 4.0，9 切片：6 键变体/空格/退格/回车，
+  见 LICENSE-NOTICE）；五预设只调增益、音量默认 35、按键音/回车铃独立开关。
+  行末铃/Tab/棘轮/擒纵无已核实录音，**静音不合成**（Freesound CC0 候选因下载需登录未接入，
+  登记表在 Studio 面板）。播放走系统播放器（paplay/pw-play/ffplay/aplay），声像未生效（降级标注）。
+- **仪式层** Focus 舞台（拉绳隐藏）、Studio 参数台（实时预览/恢复默认/配置 JSON 导出导入）、
+  The Press（Folio SVG 矢量 + PDF 既有引擎、蜡封/缎带/署名、Archive；PNG 无栅格化器未提供）。
+- **性能/无障碍** 画质 High/Balanced/Low/Auto（持续慢帧自动降档+提示）、FPS/输入延迟 HUD、
+  减少动态三档、高对比关纸纹光效。配置只存 layout.json，数据层与 R-01–R-40 功能不变。
+- 已知简化（不冒充）：无真 3D/实时 shader/软阴影（2.5D 分层替代）；逐字墨效受
+  gpui-component Textarea 限制降级为字头+墨滴指示（不改文字层）；IME 组合轻击不可观测、
+  上屏以多字插入近似；纸夹滚动条为指示级（Textarea 滚动不暴露）；拖拽/面板动效沿用既有交互
+  未加物理动画；真机（Niri/fcitx5/音效出声）待验，清单 docs/REGRESSION.md v1.1.0 节。
 
 ## 功能（v1.0.0 专业化：R-11/R-22/R-26/R-37/R-40；此前各轮见下）
 

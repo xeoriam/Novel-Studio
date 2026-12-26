@@ -331,3 +331,29 @@ bash scripts/smoke.sh                        # 进程层冒烟（需 Xvfb+Vulkan
 bash scripts/screenshot.sh --dry-run         # 截图计划
 bash scripts/screenshot.sh                   # 截图对比（无基线退出 2）
 ```
+
+## v1.1.0 Nocturne Desk 真机回归
+
+> 开发环境已验：cargo test 全过（保留 210，新增 nocturne 8）、release 构建、
+> Wayland 依赖树证据、ci-checks/smoke/bench、对比度审计三主题×六纸×四灯极值全过。
+> 临时 HOME install→--version 1.1.0→--doctor→uninstall 数据保留实测：
+> 初版打包时被系统执行风险检查拦截、**当时未做**；2026-12-25 晚更正版
+> 重新打包时已补做并通过（--version 输出 novel-studio 1.1.0、--doctor
+> 无严重问题、卸载后 ~/NovelStudio 数据保留）。双包内含 REGRESSION.md
+> 与 9 个音效 WAV。以下真机待验，未验证不声称已验。
+> （更正 2026-12-25 晚：初版 REGRESSION.md 误写该安装实测已完成，
+> 特此纠正并记录补做结果。）
+
+- [ ] 三主题切换不闪屏、现代主题安全阀切回 v1.0 外观、重启恢复 Studio 配置
+- [ ] 六纸×三主题切换光标/选区/滚动不丢；纸纹不影响选区复制与 IME
+- [ ] 四灯开关/亮度/窗格列数倾斜实时跟随无闪；拉绳台灯点击；关全部灯退回纸面
+- [ ] 快速输入字车不堆积不丢字、回车回位、退格短击、行末铃视觉提示
+- [ ] 音效：按键/空格/退格/回车真实录音出声、音量/预设/静音、空格选词不重复键音、
+      系统播放器（paplay/pw-play）在 Niri 会话可用、视听偏差主观可接受
+- [ ] fcitx5 20 项全测（组合中装饰不抢焦点、候选窗不被遮挡）
+- [ ] Focus 进出光标选区滚动不丢、拉绳隐藏、Esc 可断
+- [ ] Studio 改动重启恢复、配置 JSON 导出导入、恢复默认
+- [ ] The Press Folio SVG/PDF 在阅读器打开（蜡封/缎带/署名）、Archive 删除、只读拒写
+- [ ] 画质四档与 Auto 降档提示、HUD 帧率/输入延迟数值、Low 档编辑流畅度
+- [ ] 减少动态三档、高对比关纸纹光效、墨滴/竖线/块状光标
+- [ ] 截图基线真机生成（scripts/screenshot.sh --update-baseline 后人工确认）

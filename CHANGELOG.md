@@ -1,5 +1,17 @@
 # Novel Studio 更新日志
 
+## v1.1.0（Nocturne Desk UI 与动效，GPUI 原生 2.5D）
+
+- 裁决：GPUI 原生（不换 Tauri）；音效真实录音、找不到留空不合成。S1 探针结论回填指导文件附录（逐字墨效/光标自绘/弹簧/纹理叠加及降级）。
+- S1 三主题 Paper & Ink/Midnight Study/Moonlit Poetry + 现代安全阀 + 动效 token + 减少动态三档。
+- S2 六纸程序化纹理（固定 seed）+ 纸面参数，文字层独立。
+- S3 四灯 + 衰减模型 + 窗格月光 + 浮尘 + 拉绳 + 对比度下限保护。
+- S4 字车/字头/滚筒弹簧机械（过冲 ≤1.5%）、输入合并、桌景三档。
+- S5 墨滴/羽毛笔/竖线/块状光标、墨迹沉降、真实录音音效（Erika 5 CC BY 4.0，9 切片；铃/Tab/棘轮静音登记）、IME 区分逻辑。
+- S6 Focus/Studio/The Press+Archive（Folio SVG/PDF；PNG 未提供如实标注）。
+- S7 画质四档+Auto 降档、FPS/延迟 HUD、对比度审计三主题×六纸×四灯极值。
+- 数据层不动（配置只进 layout.json），R-01–R-40 功能不回退；cargo test 218 passed（保留 210）。
+
 ## v1.0.0（专业化：R-11/R-22/R-26/R-37/R-40，R-01–R-40 全部完成）
 
 - R-11 多时间线增强（Professional 页 Ctrl+0）：多时间线/世界线切换不串数据、事件分组折叠、事件与场景双向链接、相对时间（「三天后」自动解析天数）与绝对时间并存、章节—事件对齐视图、时间线报告 CSV/Markdown 导出。

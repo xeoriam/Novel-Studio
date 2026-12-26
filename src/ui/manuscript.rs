@@ -158,6 +158,10 @@ impl NovelStudio {
                 .child(format!("本场景字数：中文 {words_zh} · English {words_en}"))
                 .child("正文防抖自动保存（800ms）+ 原子写盘为本地 Markdown；中/英关联同一场景 ID"),
         );
+        if self.desk_enabled() {
+            page = page.child(self.desk_strip(t, cx));
+            page = page.child(self.desk_hud(t));
+        }
         if self.show_versions {
             let mut panel = card(t).child(section_title(t, "版本历史 Scene Versions（中文正文）"))
                 .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
@@ -290,12 +294,25 @@ impl NovelStudio {
             .child(
                 div()
                     .flex_1()
-                    .max_w(px(if self.focus_mode { self.writing.focus.paper_w } else { 860.0 }))
+                    .relative()
+                    .overflow_hidden()
+                    .max_w(px(if self.focus_mode {
+                        self.writing.focus.paper_w
+                    } else if self.desk_enabled() {
+                        self.nocturne.paper_w
+                    } else { 860.0 }))
                     .font_family(font::EDITOR_CJK)
                     .text_size(px(if self.focus_mode {
                         self.writing.focus.font_size
                     } else { text_size::EDITOR }))
-                    .when(self.focus_mode && self.writing.focus.theme != "system", |d| {
+                    .when(self.desk_enabled(), |d| {
+                        // S2/S3 paper surface: lit paper bg + texture
+                        // canvas behind the (untransformed) text layer.
+                        d.bg(rgb(self.paper_bg())).rounded(px(radius::LG))
+                            .border_1().border_color(t.border).p(px(space::S4))
+                    })
+                    .when(self.focus_mode && !self.desk_enabled()
+                        && self.writing.focus.theme != "system", |d| {
                         let (bg, _fg) = self.writing.focus.paper_colors();
                         d.bg(rgb(bg)).rounded(px(radius::LG)).p(px(space::S4))
                     })
@@ -304,6 +321,7 @@ impl NovelStudio {
                         // the caret line at centre / upper-third.
                         d.pt(px(self.writing.focus.typewriter_padding(720.0) / 3.0))
                     })
+                    .child(self.paper_canvas())
                     .child(Textarea::new(&self.body_zh).h_full()),
             );
         if self.writing.scriv_open {

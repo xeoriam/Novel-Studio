@@ -242,6 +242,10 @@ pub fn run_doctor() -> i32 {
         warnings += 1;
         line("警告", format!("对比度审计: {failed} 对未达 4.5:1（--contrast-audit 看明细）"));
     }
+    line("好", format!(
+        "Nocturne Desk v1.1.0: 三主题×六纸对比度审计含灯光极值；音效真实录音 {} 组已接入（CC BY 4.0 Erika 5），{} 组未接入事件静音不合成",
+        crate::nocturne::SOUND_REGISTRY.iter().filter(|s| s.bundled).count(),
+        crate::nocturne::SOUND_REGISTRY.iter().filter(|s| !s.bundled).count()));
     line("好", "更新检查: 手动（--check-update <清单.json> 或 Professional 页），不后台联网".into());
 
     println!("====================================");

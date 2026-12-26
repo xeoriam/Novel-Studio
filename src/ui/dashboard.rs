@@ -21,6 +21,9 @@ impl NovelStudio {
         } else {
             0.0
         };
+        if self.desk_enabled() {
+            page = page.child(self.desk_strip(t, cx));
+        }
         page = page
             .child(
                 div()

@@ -387,6 +387,16 @@ pub(crate) struct NovelStudio {
     pub(crate) wb: WorkbenchUi,
     pub(crate) pro: ProUi,
     pub(crate) a11y: crate::a11y::A11ySettings,
+    // v1.1.0 Nocturne Desk runtime state (config in layout.json)
+    pub(crate) nocturne: crate::nocturne::NocturneConfig,
+    pub(crate) carriage: crate::nocturne::Carriage,
+    pub(crate) frame_stats: crate::nocturne::FrameStats,
+    pub(crate) latency_stats: crate::nocturne::LatencyStats,
+    pub(crate) last_key_ms: u64,
+    pub(crate) last_body_len: usize,
+    pub(crate) press_open: bool,
+    pub(crate) last_frame: Option<std::time::Instant>,
+    pub(crate) studio_msg: String,
     pub(crate) sup: SupplementUi,
     pub(crate) focus: FocusHandle,
     // inputs
@@ -641,6 +651,7 @@ impl NovelStudio {
                 if matches!(event, InputEvent::Change) {
                     if let Some(scene_id) = this.sel_scene.clone() {
                         let text = state.read(cx).value().to_string();
+                        this.desk_feedback(&text);
                         this.queue_save(scene_id, "zh", text, cx);
                     }
                 }
@@ -929,6 +940,16 @@ impl NovelStudio {
             wb: WorkbenchUi::new(window, cx),
             pro: ProUi::new(window, cx),
             a11y: layout_cfg.a11y.clone().clamped(),
+            nocturne: layout_cfg.nocturne.clone().clamped(),
+            carriage: crate::nocturne::Carriage::default(),
+            frame_stats: crate::nocturne::FrameStats::new(
+                crate::nocturne::PerfTier::from_id(&layout_cfg.nocturne.perf)),
+            latency_stats: crate::nocturne::LatencyStats::default(),
+            last_key_ms: 0,
+            last_body_len: 0,
+            press_open: false,
+            last_frame: None,
+            studio_msg: String::new(),
             sup: SupplementUi::new(window, cx),
             focus: cx.focus_handle(),
             search_input,
@@ -1082,8 +1103,10 @@ impl NovelStudio {
         };
         if self.a11y.high_contrast {
             Tokens::high_contrast(kind)
+        } else if self.nocturne.enabled {
+            Tokens::desk(self.nocturne.theme_kind())
         } else {
-            Tokens::of(kind)
+            Tokens::of(kind) // safety valve: exact v1.0 appearance
         }
     }
 
@@ -1701,6 +1724,7 @@ impl NovelStudio {
         self.writing.focus.apply_to_layout(&mut cfg);
         cfg.backup_reminder_days = self.writing.backup_reminder_days;
         cfg.a11y = self.a11y.clone();
+        cfg.nocturne = self.nocturne.clone().clamped();
         let _ = cfg.save(&self.root);
     }
 
@@ -1799,6 +1823,20 @@ impl NovelStudio {
 
 impl Render for NovelStudio {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // S7 frame stats: render-to-render interval feeds the
+        // Auto perf tier downgrade (logic in nocturne::FrameStats).
+        let now = std::time::Instant::now();
+        if let Some(prev) = self.last_frame {
+            let ms = now.duration_since(prev).as_secs_f32() * 1000.0;
+            if ms < 1000.0 {
+                let auto = crate::nocturne::PerfTier::from_id(&self.nocturne.perf)
+                    == crate::nocturne::PerfTier::Auto;
+                if let Some(msg) = self.frame_stats.record(ms, auto) {
+                    self.status_msg = msg;
+                }
+            }
+        }
+        self.last_frame = Some(now);
         let t = self.tokens(window);
         let width = window.viewport_size().width.as_f32();
         // Responsive rules (UI_SPEC 7): inspector collapses below 1100,
