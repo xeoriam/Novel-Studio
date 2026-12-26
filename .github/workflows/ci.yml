@@ -1,0 +1,98 @@
+# Novel Studio CI (v0.7.0 category 6: GUI automation testing).
+#
+# Gates (must pass): cargo test, release build, scripts/ci-checks.sh
+# (Wayland feature evidence / icons / ldd / CJK font), and
+# scripts/smoke.sh (CLI + headless Xvfb launch, sample project lands).
+#
+# Not gated: fmt/clippy. The existing codebase is not rustfmt-clean
+# (705 diff hunks at v0.7.0) and clippy has not been verified clean
+# locally (not installed on the dev VM), so gating on them would make
+# CI permanently red without catching regressions. They run as a
+# non-blocking informational job instead; promote to a gate only
+# after a dedicated formatting/clippy cleanup commit.
+#
+# Screenshot diffing (scripts/screenshot.sh) is intentionally NOT a
+# CI gate: Xvfb+lavapipe rendering differs from real GPU/Wayland, and
+# baselines must be generated/confirmed on a real machine first
+# (see docs/REGRESSION.md).
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-build-smoke:
+    name: test + build + ci-checks + smoke
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        # GPUI/Wayland build deps (same set as setup-ubuntu.sh) +
+        # xvfb/mesa-vulkan-drivers so the GUI really opens headlessly
+        # (lavapipe software Vulkan) + CJK font for UI/PDF checks.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config \
+            libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libvulkan-dev libfontconfig1-dev libfreetype-dev libasound2-dev \
+            fonts-noto-cjk xvfb mesa-vulkan-drivers ffmpeg
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo registry and target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      - name: Unit + logic-layer smoke tests
+        # Includes src/smoke_logic.rs: open sample project, module
+        # switching state machine, edit-save roundtrip, export,
+        # AI Diff Review accept/reject (logic equivalents of the GUI
+        # smoke path; see docs/REGRESSION.md for what stays manual).
+        run: cargo test
+
+      - name: Release build
+        run: cargo build --release
+
+      - name: CI assertions (Wayland feature / icons / ldd / fonts)
+        run: bash scripts/ci-checks.sh target/release/novel-studio
+
+      - name: GUI smoke (Xvfb launch, sample project lands, stays alive)
+        run: bash scripts/smoke.sh target/release/novel-studio
+
+  lint-info:
+    name: fmt + clippy (informational, non-blocking)
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config \
+            libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libvulkan-dev libfontconfig1-dev libfreetype-dev libasound2-dev \
+            fonts-noto-cjk
+      - name: Install Rust stable with rustfmt + clippy
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: 'cargo fmt --check (known: existing code not rustfmt-clean)'
+        run: cargo fmt --check
+      - name: 'cargo clippy (known: not yet verified clean)'
+        run: cargo clippy --all-targets -- -D warnings
