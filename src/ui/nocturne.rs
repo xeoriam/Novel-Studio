@@ -1,4 +1,5 @@
-//! v1.1.0 Nocturne Desk UI: desk strip (platen/carriage/typebar/
+//! v1.2.0 Nocturne Desk UI: walnut desk strip (platen/press-bar/
+//! carriage/typehead/ribbon, clickable lamp toggles),
 //! lamps/pull-cord), paper texture canvas, Studio parameter panel,
 //! The Press folio panel, HUD. Decoration only: the text layer is
 //! the existing gpui-component Textarea, never transformed, and
@@ -7,7 +8,7 @@
 
 use super::*;
 use crate::nocturne as nd;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 fn clip_bytes(stem: &str) -> Option<&'static [u8]> {
     Some(match stem {
@@ -135,7 +136,11 @@ impl NovelStudio {
         let dir = self.root.join("cache").join("sounds");
         let path = dir.join(format!("{stem}.wav"));
         std::thread::spawn(move || {
-            if !path.exists() {
+            // Rewrite when the bundled clip changed (v1.2.0
+            // re-cut return.wav must not play the v1.1.0 cache).
+            let stale = std::fs::metadata(&path)
+                .map(|m| m.len() != bytes.len() as u64).unwrap_or(true);
+            if stale {
                 let _ = std::fs::create_dir_all(&dir);
                 let _ = std::fs::write(&path, bytes);
             }
@@ -239,7 +244,7 @@ impl NovelStudio {
                         b.move_to(point(ox + px(12.0), oy + px(y)));
                         b.line_to(point(ox + px(w - 12.0), oy + px(y)));
                         if let Ok(p) = b.build() {
-                            window.paint_path(p, line_color.opacity(0.5));
+                            window.paint_path(p, line_color.opacity(0.32));
                         }
                         y += 29.0;
                     }
@@ -267,9 +272,11 @@ impl NovelStudio {
                         nd::LampKind::Window => w * 0.18,
                     };
                     let cy = if *lamp == nd::LampKind::Window { h * 0.3 } else { h * 0.22 };
-                    for ring in 0..4 {
-                        let r = (0.16 + ring as f32 * 0.13) * w.max(h);
-                        let alpha = (0.10 - ring as f32 * 0.022) * brightness;
+                    // v1.2.0: barely-there wash, never a blotch
+                    // crossing body text (doc 5.2.1).
+                    for ring in 0..2 {
+                        let r = (0.30 + ring as f32 * 0.25) * w.max(h);
+                        let alpha = (0.035 - ring as f32 * 0.015) * brightness;
                         let mut b = PathBuilder::fill();
                         // approximate ellipse with a circle path
                         let steps = 24;
@@ -299,7 +306,7 @@ impl NovelStudio {
                                     b.line_to(point(ox + px(x1), oy + px(y1)));
                                     b.line_to(point(ox + px(x0), oy + px(y1)));
                                     if let Ok(p) = b.build() {
-                                        window.paint_path(p, gpui::black().opacity((1.0 - mask) * 0.16));
+                                        window.paint_path(p, gpui::black().opacity((1.0 - mask) * 0.07));
                                     }
                                 }
                             }
@@ -314,7 +321,7 @@ impl NovelStudio {
                     b.line_to(point(ox + px(cx + r), oy + px(cy)));
                     b.line_to(point(ox + px(cx), oy + px(cy + r)));
                     if let Ok(p) = b.build() {
-                        window.paint_path(p, gpui::white().opacity(*a));
+                        window.paint_path(p, gpui::white().opacity(*a * 0.5));
                     }
                 }
                 // ageing vignette corners
@@ -328,7 +335,7 @@ impl NovelStudio {
                             if s == 0 { b.move_to(p); } else { b.line_to(p); }
                         }
                         if let Ok(p) = b.build() {
-                            window.paint_path(p, rgb(0x6b5322).opacity(nd::vignette_alpha(aging, 1.0) * 0.5));
+                            window.paint_path(p, rgb(0x6b5322).opacity(nd::vignette_alpha(aging, 1.0) * 0.35));
                         }
                     }
                 }
@@ -344,6 +351,13 @@ impl NovelStudio {
     /// paper-clip scroll indicator. Hidden in Hidden scene mode;
     /// pull cord hidden in Focus (ritual rule).
     pub(crate) fn desk_strip(&self, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+        // v1.2.0 (doc 4.2): quiet walnut tool strip, not a brass HUD.
+        // Mechanical structure stays legible and restrained: platen
+        // roller + end knobs, press bar, carriage rail, typehead
+        // block tracking the column, two-tone ribbon. Matte metal
+        // only on structural parts; no gold borders / deco dots.
+        // Lamp chips are real toggles (short labels); brightness and
+        // the rest of the parameters live folded in Studio.
         if !self.desk_enabled()
             || nd::DeskScene::from_id(&self.nocturne.desk_scene) == nd::DeskScene::Hidden
         {
@@ -353,7 +367,6 @@ impl NovelStudio {
         let platen_only = nd::DeskScene::from_id(&self.nocturne.desk_scene) == nd::DeskScene::PlatenOnly;
         let col_frac = (self.carriage.carriage.value / self.carriage.line_width.max(1) as f32).clamp(0.0, 1.0);
         let strike = self.carriage.typebar.value.clamp(-0.4, 1.0);
-        let tier = self.motion_tier();
         let cursor_label = match nd::CursorStyle::from_id(&self.nocturne.cursor) {
             nd::CursorStyle::InkDrop => "●",
             nd::CursorStyle::Quill => "🪶",
@@ -362,51 +375,81 @@ impl NovelStudio {
         };
         let mut strip = div()
             .relative()
-            .h(px(if platen_only { 30.0 } else { 58.0 }))
-            .rounded(px(radius::LG))
+            .h(px(if platen_only { 26.0 } else { 46.0 }))
+            .rounded(px(radius::MD))
             .bg(rgb(palette.wood))
             .border_1()
-            .border_color(rgb(palette.brass))
+            .border_color(rgb(palette.border))
             .overflow_hidden()
-            // platen roller
+            // platen roller (dark rubber) + matte end knobs
             .child(
-                div().absolute().left(px(14.0)).right(px(14.0)).top(px(8.0)).h(px(14.0))
-                    .rounded(px(7.0)).bg(rgb(0x2b2b30)).border_1().border_color(rgb(palette.brass)),
+                div().absolute().left(px(22.0)).right(px(22.0)).top(px(6.0)).h(px(11.0))
+                    .rounded(px(6.0)).bg(rgb(0x26221e)),
             )
-            // carriage rail teeth
+            .child(div().absolute().left(px(8.0)).top(px(5.0)).w(px(13.0)).h(px(13.0))
+                .rounded(px(7.0)).bg(rgb(palette.brass)))
+            .child(div().absolute().right(px(8.0)).top(px(5.0)).w(px(13.0)).h(px(13.0))
+                .rounded(px(7.0)).bg(rgb(palette.brass)))
+            // press bar under the platen
             .child(
-                div().absolute().left(px(14.0)).right(px(14.0)).top(px(26.0)).h(px(3.0))
-                    .bg(rgb(palette.brass).opacity(0.55)),
+                div().absolute().left(px(22.0)).right(px(22.0)).top(px(19.0)).h(px(2.0))
+                    .bg(rgb(palette.brass).opacity(0.7)),
             );
         if !platen_only {
+            // carriage rail (single matte line, no teeth deco)
+            strip = strip.child(
+                div().absolute().left(px(14.0)).right(px(14.0)).top(px(25.0)).h(px(2.0))
+                    .bg(rgb(palette.border)),
+            );
+            // two-tone ribbon, low saturation
+            strip = strip.child(
+                div().absolute().left(px(14.0)).right(px(14.0)).top(px(28.0)).h(px(3.0))
+                    .flex()
+                    .child(div().flex_1().bg(rgb(0x4a2c2c).opacity(0.8)))
+                    .child(div().flex_1().bg(rgb(0x2c2c30).opacity(0.8))),
+            );
             // typehead carriage block tracking the column
             strip = strip.child(
-                div().absolute().top(px(30.0 + strike * 5.0))
+                div().absolute().top(px(24.0 + strike * 3.0))
                     .left(relative(0.04 + col_frac * 0.88))
-                    .w(px(46.0)).h(px(20.0)).rounded(px(4.0))
+                    .w(px(42.0)).h(px(17.0)).rounded(px(3.0))
                     .bg(rgb(palette.leather)).border_1().border_color(rgb(palette.brass))
                     .flex().items_center().justify_center()
-                    .text_size(px(11.0)).text_color(rgb(palette.brass))
+                    .text_size(px(10.0)).text_color(t.text_secondary)
                     .child(format!("{cursor_label} {}", self.carriage.column)),
             );
-            // lamp indicators
-            let mut lamps = div().absolute().left(px(14.0)).top(px(34.0))
-                .flex().gap(px(6.0)).text_size(px(10.0));
+            // lamp toggles: short labels, wood-tone active state
+            let mut lamps = div().absolute().left(px(14.0)).top(px(24.0))
+                .flex().gap(px(4.0)).text_size(px(10.0));
             for lamp in nd::LampKind::ALL {
                 let on = self.nocturne.lamp_on(lamp);
                 lamps = lamps.child(
-                    div().px(px(5.0)).py(px(1.0)).rounded(px(6.0))
-                        .bg(if on { rgb(lamp.color()) } else { rgb(0x3a3a3a) })
-                        .text_color(if on { rgb(0x2a2118) } else { rgb(0x9a9a9a) })
+                    div().id(SharedString::from(format!("strip-lamp-{}", lamp.id())))
+                        .px(px(6.0)).py(px(2.0)).rounded(px(4.0))
+                        .bg(if on { rgb(palette.bg_hover) } else { rgb(palette.wood) })
+                        .border_1()
+                        .border_color(if on { rgb(palette.brass) } else { rgb(palette.border) })
+                        .text_color(if on { t.text_primary } else { t.text_muted })
+                        .cursor_pointer()
+                        .tooltip(move |window, cx| {
+                            Tooltip::new(format!("{}：点击开关（亮度等参数在 Studio）", lamp.label()))
+                                .build(window, cx)
+                        })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let cur = this.nocturne.lamp_on(lamp);
+                            this.nocturne.set_lamp(lamp, !cur);
+                            this.persist_layout();
+                            cx.notify();
+                        }))
                         .child(lamp.label()),
                 );
             }
             strip = strip.child(lamps);
-            // pull cord (hidden in Focus)
+            // pull cord (hidden in Focus), matte and thin
             if !self.focus_mode {
                 let desk_on = self.nocturne.lamp_desk;
                 strip = strip.child(
-                    div().id("pull-cord").absolute().right(px(18.0)).top(px(0.0))
+                    div().id("pull-cord").absolute().right(px(16.0)).top(px(0.0))
                         .flex().flex_col().items_center().cursor_pointer()
                         .tooltip(|window, cx| Tooltip::new("拉绳台灯：点击开关台灯").build(window, cx))
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -414,25 +457,10 @@ impl NovelStudio {
                             this.persist_layout();
                             cx.notify();
                         }))
-                        .child(div().w(px(2.0)).h(px(30.0)).bg(rgb(palette.brass)))
-                        .child(div().w(px(12.0)).h(px(12.0)).rounded(px(6.0))
-                            .bg(if desk_on { rgb(nd::LampKind::Desk.color()) } else { rgb(0x555555) })
+                        .child(div().w(px(1.0)).h(px(24.0)).bg(rgb(palette.brass).opacity(0.8)))
+                        .child(div().w(px(9.0)).h(px(9.0)).rounded(px(5.0))
+                            .bg(if desk_on { rgb(nd::LampKind::Desk.color()) } else { rgb(0x4a4238) })
                             .border_1().border_color(rgb(palette.brass))),
-                );
-            }
-            // ink-drop idle bob (GPUI animation; reduced/off = static)
-            if tier == nd::MotionTier::Full
-                && nd::CursorStyle::from_id(&self.nocturne.cursor) == nd::CursorStyle::InkDrop
-            {
-                strip = strip.child(
-                    div().absolute().right(px(52.0)).top(px(34.0))
-                        .text_size(px(12.0)).text_color(t.accent)
-                        .child("●")
-                        .with_animation(
-                            "ink-drop-bob",
-                            Animation::new(Duration::from_millis(1800)).repeat(),
-                            |el, v| el.mt(px((v * std::f32::consts::TAU).sin() * 1.6)),
-                        ),
                 );
             }
         }
@@ -476,7 +504,7 @@ impl NovelStudio {
                 let i = all.iter().position(|p| *p == cfg.paper_kind()).unwrap_or(0);
                 cfg.paper = all[(i + 1) % all.len()].id().into();
             }
-            "paper-w" => cfg.paper_w = if cfg.paper_w >= 960.0 { 520.0 } else { cfg.paper_w + 80.0 },
+            "paper-w" => cfg.paper_w = if cfg.paper_w >= 820.0 { 600.0 } else { cfg.paper_w + 40.0 },
             "line-h" => cfg.line_height = if cfg.line_height >= 1.9 { 1.75 } else { cfg.line_height + 0.05 },
             "temp" => cfg.color_temp = if cfg.color_temp >= 1.0 { -1.0 } else { cfg.color_temp + 0.5 },
             "fiber" => cfg.fiber = if cfg.fiber >= 2.0 { 0.0 } else { cfg.fiber + 0.5 },
@@ -515,8 +543,8 @@ impl NovelStudio {
             "preset" => {
                 cfg.sound_preset = match nd::SoundPreset::from_id(&cfg.sound_preset) {
                     nd::SoundPreset::Mechanical => "soft",
-                    nd::SoundPreset::Soft => "telegraph",
-                    nd::SoundPreset::Telegraph => "night-study",
+                    nd::SoundPreset::Soft => "clear",
+                    nd::SoundPreset::Clear => "night-study",
                     nd::SoundPreset::NightStudy => "muted",
                     nd::SoundPreset::Muted => "mechanical",
                 }
@@ -564,9 +592,9 @@ impl NovelStudio {
         let cfg = &self.nocturne;
         let cyc = |this: &mut NovelStudio, what: &'static str| this.studio_cycle(what);
         let mut panel = card(t)
-            .child(section_title(t, "Studio 参数台 · Nocturne Desk（v1.1.0，GPUI 原生 2.5D）"))
+            .child(section_title(t, "Studio 参数台 · Nocturne Desk（v1.2.0，GPUI 原生 2.5D）"))
             .child(div().text_size(px(text_size::XS)).text_color(t.text_muted).child(
-                "纸为先：文字层独立锐利，纸纹/灯光只做背景；对比度下限 ≥4.5:1。切回「现代」即 v1.0 外观（安全阀）。配置只存 layout.json，不进项目库。",
+                "内容优先：纸面满版、正文栏居中，纸纹/灯光只做背景；正文对比度 ≥7:1。高级参数默认折叠。切回「现代」即现代主题（安全阀）。配置只存 layout.json，不进项目库。",
             ))
             .child(self.desk_strip(t, cx))
             .child(div().flex().flex_wrap().gap(px(space::S2))
@@ -579,16 +607,10 @@ impl NovelStudio {
                     .on_click(cx.listener(move |this, _, _, cx| { cyc(this, "theme"); cx.notify(); })))
                 .child(btn(t, "desk-paper", format!("纸张：{}", cfg.paper_kind().label()), false)
                     .on_click(cx.listener(move |this, _, _, cx| { cyc(this, "paper"); cx.notify(); })))
-                .child(btn(t, "desk-paper-w", format!("纸宽 {:.0}", cfg.paper_w), false)
+                .child(btn(t, "desk-paper-w", format!("正文栏宽 {:.0}", cfg.paper_w), false)
                     .on_click(cx.listener(move |this, _, _, cx| { cyc(this, "paper-w"); cx.notify(); })))
                 .child(btn(t, "desk-line-h", format!("行高 {:.2}", cfg.line_height), false)
                     .on_click(cx.listener(move |this, _, _, cx| { cyc(this, "line-h"); cx.notify(); })))
-                .child(btn(t, "desk-temp", format!("色温 {:+.1}", cfg.color_temp), false)
-                    .on_click(cx.listener(move |this, _, _, cx| { cyc(this, "temp"); cx.notify(); })))
-                .child(btn(t, "desk-fiber", format!("纤维 {:.1}", cfg.fiber), false)
-                    .on_click(cx.listener(move |this, _, _, cx| { cyc(this, "fiber"); cx.notify(); })))
-                .child(btn(t, "desk-aging", format!("做旧 {:.1}", cfg.aging), false)
-                    .on_click(cx.listener(move |this, _, _, cx| { cyc(this, "aging"); cx.notify(); }))),
             );
         // lamps
         let mut lamp_row = div().flex().flex_wrap().gap(px(space::S2));
@@ -604,7 +626,27 @@ impl NovelStudio {
                     })),
             );
         }
-        panel = panel.child(lamp_row)
+        panel = panel.child(lamp_row);
+        // v1.2.0: advanced parameters folded by default (doc 4.2/7);
+        // first screen keeps theme/paper/lamps/sound only.
+        panel = panel.child(
+            btn(t, "desk-advanced",
+                if self.studio_advanced { "高级参数：展开（色温/纤维/灯光/动效/画质）" }
+                else { "高级参数：折叠（色温/纤维/灯光/动效/画质）" },
+                self.studio_advanced)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.studio_advanced = !this.studio_advanced;
+                cx.notify();
+            })));
+        if self.studio_advanced {
+            panel = panel.child(div().flex().flex_wrap().gap(px(space::S2))
+                .child(btn(t, "desk-temp", format!("色温 {:+.1}", cfg.color_temp), false)
+                    .on_click(cx.listener(move |this, _, _, cx| { cyc(this, "temp"); cx.notify(); })))
+                .child(btn(t, "desk-fiber", format!("纤维 {:.1}", cfg.fiber), false)
+                    .on_click(cx.listener(move |this, _, _, cx| { cyc(this, "fiber"); cx.notify(); })))
+                .child(btn(t, "desk-aging", format!("做旧 {:.1}", cfg.aging), false)
+                    .on_click(cx.listener(move |this, _, _, cx| { cyc(this, "aging"); cx.notify(); }))));
+            panel = panel
             .child(div().flex().flex_wrap().gap(px(space::S2))
                 .child(btn(t, "desk-brightness", format!("亮度 {:.0}", cfg.brightness * 100.0), false)
                     .on_click(cx.listener(move |this, _, _, cx| { cyc(this, "brightness"); cx.notify(); })))
@@ -644,7 +686,9 @@ impl NovelStudio {
                     .on_click(cx.listener(move |this, _, _, cx| { cyc(this, "stiffness"); cx.notify(); })))
                 .child(btn(t, "desk-damping", format!("阻尼 c={:.0}", cfg.spring_damping), false)
                     .on_click(cx.listener(move |this, _, _, cx| { cyc(this, "damping"); cx.notify(); }))),
-            )
+            );
+        }
+        panel = panel
             .child(div().flex().flex_wrap().gap(px(space::S2))
                 .child(btn(t, "desk-preset", format!("音色：{}", nd::SoundPreset::from_id(&cfg.sound_preset).label()), false)
                     .on_click(cx.listener(move |this, _, _, cx| { cyc(this, "preset"); cx.notify(); })))
@@ -722,7 +766,9 @@ impl NovelStudio {
                 s.event, s.title, s.author, s.licence, s.note,
             )));
         }
-        panel = panel.child(reg);
+        if self.studio_advanced {
+            panel = panel.child(reg);
+        }
         if self.press_open {
             panel = panel.child(self.press_panel(t, cx));
         }

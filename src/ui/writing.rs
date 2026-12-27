@@ -872,9 +872,25 @@ impl NovelStudio {
                         cx.notify();
                     }))));
         if editable_scene {
-            pane = pane.child(div().flex_1().font_family(font::EDITOR_CJK)
-                .text_size(px(text_size::EDITOR))
-                .child(Textarea::new(&self.body_split).h_full()));
+            // v1.2.0: split pane gets the same full-bleed paper.
+            let ink = crate::nocturne::paper_spec(self.nocturne.paper_kind()).ink;
+            pane = pane.child(
+                div().flex_1().relative().overflow_hidden().w_full()
+                    .font_family(font::EDITOR_CJK)
+                    .text_size(px(text_size::EDITOR))
+                    .when(self.desk_enabled(), |d| {
+                        d.bg(rgb(self.paper_bg())).rounded(px(radius::MD))
+                            .border_1().border_color(t.border)
+                            .text_color(rgb(ink))
+                    })
+                    .when(!self.desk_enabled(), |d| {
+                        d.bg(t.bg_panel).rounded(px(radius::MD))
+                            .border_1().border_color(t.border)
+                    })
+                    .child(self.paper_canvas())
+                    .child(div().h_full().w_full().px(px(space::S4)).pt(px(space::S3))
+                        .child(Textarea::new(&self.body_split).h_full())),
+            );
         } else {
             let text = self.body_split.read(cx).value().to_string();
             pane = pane.child(div().flex_1().id("split-ref-scroll").overflow_y_scroll()

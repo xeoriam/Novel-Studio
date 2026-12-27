@@ -1,4 +1,8 @@
-//! v1.1.0 Nocturne Desk (GPUI-native 2.5D): pure logic layer.
+//! v1.2.0 Nocturne Desk (GPUI-native 2.5D): pure logic layer.
+//! v1.2.0 presentation pass (docs/v1.2.0-呈现规划与反馈.md stages
+//! 1-3): full-bleed paper + reading column, walnut/matte-metal
+//! material tokens, simplified lamp/mechanical strip, refreshed
+//! same-source sounds, interactive graph drag/pan/zoom (graph.rs).
 //!
 //! S1 tokens/themes + motion tiers, S2 six procedural papers,
 //! S3 four lamps with a contrast floor, S4 carriage/typebar spring
@@ -91,27 +95,29 @@ pub struct DeskPalette {
 pub fn desk_palette(theme: DeskTheme) -> DeskPalette {
     match theme {
         DeskTheme::PaperInk => DeskPalette {
-            bg_app: 0x101613, bg_sidebar: 0x16201a, bg_panel: 0x1a2620,
-            bg_card: 0x223129, bg_hover: 0x2c3f34, border: 0x41584a,
-            text_primary: 0xf2ead8, text_secondary: 0xd8cdb4, text_muted: 0xb9ac90,
-            accent: 0xd9a441, green: 0x7fc98a, amber: 0xe0a458, red: 0xe88a7a,
-            blue: 0x8fb8d8, gray: 0xb9ac90, brass: 0xc9973f, wood: 0x4a3421,
-            leather: 0x1e3a2c, ai_violet: 0x9a8ce0,
+            // v1.2.0: deep walnut desk + matte metal (doc 4.2);
+            // no saturated brass highlights / heavy gradients.
+            bg_app: 0x17100b, bg_sidebar: 0x20160f, bg_panel: 0x2a1d14,
+            bg_card: 0x34261a, bg_hover: 0x42301f, border: 0x54402c,
+            text_primary: 0xf2ead8, text_secondary: 0xdccdb2, text_muted: 0xc2b096,
+            accent: 0xc9a86a, green: 0x7fc98a, amber: 0xe0a458, red: 0xe88a7a,
+            blue: 0x8fb8d8, gray: 0xc2b096, brass: 0x8e7448, wood: 0x2a1d14,
+            leather: 0x3a2a1d, ai_violet: 0x9a8ce0,
         },
         DeskTheme::MidnightStudy => DeskPalette {
-            bg_app: 0x180f12, bg_sidebar: 0x201418, bg_panel: 0x281a1e,
-            bg_card: 0x332228, bg_hover: 0x402c32, border: 0x5a4048,
-            text_primary: 0xf5e9dc, text_secondary: 0xe0cbb8, text_muted: 0xc4a892,
-            accent: 0xe0a458, green: 0x8fce9b, amber: 0xe8b06a, red: 0xef9a8a,
-            blue: 0x9fc0e0, gray: 0xc4a892, brass: 0xd9a441, wood: 0x3a2418,
-            leather: 0x571f26, ai_violet: 0xa894e8,
+            bg_app: 0x140e0a, bg_sidebar: 0x1d140e, bg_panel: 0x261a12,
+            bg_card: 0x30221a, bg_hover: 0x3d2c20, border: 0x52402e,
+            text_primary: 0xf5e9dc, text_secondary: 0xe4d2ba, text_muted: 0xc9b096,
+            accent: 0xc9a86a, green: 0x8fce9b, amber: 0xe8b06a, red: 0xef9a8a,
+            blue: 0x9fc0e0, gray: 0xc9b096, brass: 0x8e7448, wood: 0x241710,
+            leather: 0x40241c, ai_violet: 0xa894e8,
         },
         DeskTheme::MoonlitPoetry => DeskPalette {
             bg_app: 0x0d1320, bg_sidebar: 0x121b2e, bg_panel: 0x16223a,
             bg_card: 0x1d2c48, bg_hover: 0x26385a, border: 0x3a4f78,
             text_primary: 0xeaf0fb, text_secondary: 0xc9d6ee, text_muted: 0xa9bcda,
             accent: 0x9fc0e8, green: 0x86d3a4, amber: 0xe4b877, red: 0xefa198,
-            blue: 0x8fb8e8, gray: 0xa9bcda, brass: 0xb08d4f, wood: 0x2c2a33,
+            blue: 0x8fb8e8, gray: 0xa9bcda, brass: 0x8e7448, wood: 0x1d1a24,
             leather: 0x1a2a44, ai_violet: 0xa89ae8,
         },
     }
@@ -248,12 +254,12 @@ pub struct PaperSpec {
 
 pub fn paper_spec(kind: PaperKind) -> PaperSpec {
     match kind {
-        PaperKind::Onionskin => PaperSpec { base: 0xf6efdd, ink: 0x2a2419, fiber: 0.35, aging: 0.15, ruled: false, line_color: 0xd8cdb0, seed: 0x0a11_ce01 },
-        PaperKind::Cotton => PaperSpec { base: 0xfbf7ec, ink: 0x26221a, fiber: 0.55, aging: 0.05, ruled: false, line_color: 0xe2dcc8, seed: 0x0a11_ce02 },
-        PaperKind::Ruled => PaperSpec { base: 0xf4f1e6, ink: 0x232733, fiber: 0.25, aging: 0.08, ruled: true, line_color: 0xb9c8dc, seed: 0x0a11_ce03 },
-        PaperKind::Parchment => PaperSpec { base: 0xeed9ae, ink: 0x332612, fiber: 0.45, aging: 0.55, ruled: false, line_color: 0xd9bf8a, seed: 0x0a11_ce04 },
-        PaperKind::Vellum => PaperSpec { base: 0xf0e4c8, ink: 0x2f2413, fiber: 0.30, aging: 0.35, ruled: false, line_color: 0xddcda4, seed: 0x0a11_ce05 },
-        PaperKind::Night => PaperSpec { base: 0x232a38, ink: 0xeef2f8, fiber: 0.30, aging: 0.10, ruled: false, line_color: 0x36415a, seed: 0x0a11_ce06 },
+        PaperKind::Onionskin => PaperSpec { base: 0xf2e8d5, ink: 0x1f1a14, fiber: 0.30, aging: 0.06, ruled: false, line_color: 0xd8cdb0, seed: 0x0a11_ce01 },
+        PaperKind::Cotton => PaperSpec { base: 0xf7f0de, ink: 0x1f1a14, fiber: 0.40, aging: 0.03, ruled: false, line_color: 0xe2dcc8, seed: 0x0a11_ce02 },
+        PaperKind::Ruled => PaperSpec { base: 0xf2eedf, ink: 0x1e222e, fiber: 0.20, aging: 0.04, ruled: true, line_color: 0xb9c8dc, seed: 0x0a11_ce03 },
+        PaperKind::Parchment => PaperSpec { base: 0xefe0bc, ink: 0x2b1f0e, fiber: 0.35, aging: 0.25, ruled: false, line_color: 0xd9bf8a, seed: 0x0a11_ce04 },
+        PaperKind::Vellum => PaperSpec { base: 0xf0e4c8, ink: 0x261c0e, fiber: 0.25, aging: 0.18, ruled: false, line_color: 0xddcda4, seed: 0x0a11_ce05 },
+        PaperKind::Night => PaperSpec { base: 0x232a38, ink: 0xeef2f8, fiber: 0.22, aging: 0.05, ruled: false, line_color: 0x36415a, seed: 0x0a11_ce06 },
         PaperKind::None => PaperSpec { base: 0xffffff, ink: 0x20232b, fiber: 0.0, aging: 0.0, ruled: false, line_color: 0xe5e5e5, seed: 0 },
     }
 }
@@ -293,15 +299,15 @@ pub fn paper_fibers(kind: PaperKind, strength: f32, cap: usize) -> Vec<FiberStro
     if kind == PaperKind::None || strength <= 0.0 || cap == 0 {
         return Vec::new();
     }
-    let n = ((spec.fiber * strength.clamp(0.0, 2.0) * 900.0) as usize).min(cap);
+    let n = ((spec.fiber * strength.clamp(0.0, 2.0) * 650.0) as usize).min(cap);
     let mut rng = Rng(spec.seed);
     (0..n)
         .map(|_| FiberStroke {
             x: rng.next_f32(),
             y: rng.next_f32(),
-            len: 0.004 + rng.next_f32() * 0.02,
+            len: 0.003 + rng.next_f32() * 0.012,
             angle: rng.next_f32() * std::f32::consts::PI,
-            alpha: 0.03 + rng.next_f32() * 0.09 * strength.clamp(0.0, 2.0),
+            alpha: 0.012 + rng.next_f32() * 0.04 * strength.clamp(0.0, 2.0),
             dark: rng.next_f32() > 0.45,
         })
         .collect()
@@ -309,7 +315,7 @@ pub fn paper_fibers(kind: PaperKind, strength: f32, cap: usize) -> Vec<FiberStro
 
 /// Edge vignette alpha at normalised distance `d` (0 centre, 1 corner).
 pub fn vignette_alpha(aging: f32, d: f32) -> f32 {
-    (aging.clamp(0.0, 1.0) * 0.28 * (d.clamp(0.0, 1.0)).powf(2.2)).clamp(0.0, 0.30)
+    (aging.clamp(0.0, 1.0) * 0.12 * (d.clamp(0.0, 1.0)).powf(2.2)).clamp(0.0, 0.14)
 }
 
 /// Colour-temperature shift of the paper base: -1 cool .. +1 warm.
@@ -358,10 +364,10 @@ impl LampKind {
     }
     pub fn label(self) -> &'static str {
         match self {
-            LampKind::Focus => "字头聚焦灯",
+            LampKind::Focus => "字头灯",
             LampKind::Carriage => "字车灯",
             LampKind::Desk => "台灯",
-            LampKind::Window => "窗格月光",
+            LampKind::Window => "窗光",
         }
     }
     pub fn color(self) -> u32 {
@@ -383,22 +389,24 @@ pub fn illumination(distance: f32, cos_angle: f32, brightness: f32) -> f32 {
 
 /// Apply lamp light to a paper base while protecting the contrast
 /// floor: the result is pulled back toward the unlit base until
-/// ink-on-paper stays >= 4.8:1 (margin above the 4.5 AA line).
+/// ink-on-paper stays >= 7:1 for body text (doc 5.2.1).
 /// This is the S3 "minimum illumination / contrast floor" guard.
 pub fn lit_paper_base(kind: PaperKind, temp: f32, lamp: LampKind, illum: f32) -> u32 {
     let base = paper_base_tinted(kind, temp);
     let ink = paper_spec(kind).ink;
     // Dark papers brighten toward lamp colour; light papers warm up
     // slightly and darken at the unlit extreme (illum ~ 0).
+    // v1.2.0: lamp light is a gentle colour-temperature wash only
+    // (doc 5.2.1: +-3-5%); no bright/dark blotches behind body text.
     let target = if crate::a11y::relative_luminance(base) < 0.18 {
-        blend(base, lamp.color(), (illum * 0.35).clamp(0.0, 0.42))
+        blend(base, lamp.color(), (illum * 0.16).clamp(0.0, 0.20))
     } else {
-        let warmed = blend(base, lamp.color(), (illum * 0.18).clamp(0.0, 0.22));
-        blend(warmed, 0x1a140d, ((0.25 - illum).max(0.0) * 0.9).clamp(0.0, 0.22))
+        let warmed = blend(base, lamp.color(), (illum * 0.07).clamp(0.0, 0.09));
+        blend(warmed, 0x1a140d, ((0.25 - illum).max(0.0) * 0.35).clamp(0.0, 0.08))
     };
     let mut out = target;
     for _ in 0..24 {
-        if crate::a11y::contrast_ratio(ink, out) >= 4.8 {
+        if crate::a11y::contrast_ratio(ink, out) >= 7.0 {
             return out;
         }
         out = blend(out, base, 0.25);
@@ -760,7 +768,7 @@ pub const SOUND_REGISTRY: &[SoundSource] = &[
         licence: "CC BY 4.0",
         source_url: "https://commons.wikimedia.org/wiki/File:WWS_Typewriter.ogg",
         bundled: true,
-        note: "Real recording; 9 clips sliced (6 key variants, space, backspace, carriage return), trimmed/faded/normalised only. Attribution in LICENSE-NOTICE.md + Studio panel.",
+        note: "Real recording; 9 clips sliced (6 key variants, space, backspace, carriage return). v1.2.0: return re-cut to the clean 0.74s carriage slide (v1.1.0 1.30s cut included a following key strike); all 9 low-cut / lightly denoised / softened / loudness-unified, same source (scripts/process-sounds.py). Attribution in LICENSE-NOTICE.md + Studio panel.",
     },
     SoundSource {
         event: "margin-bell",
@@ -804,7 +812,7 @@ pub const SOUND_REGISTRY: &[SoundSource] = &[
 pub enum SoundPreset {
     Mechanical,
     Soft,
-    Telegraph,
+    Clear,
     NightStudy,
     Muted,
 }
@@ -813,7 +821,9 @@ impl SoundPreset {
     pub fn from_id(s: &str) -> SoundPreset {
         match s {
             "soft" => SoundPreset::Soft,
-            "telegraph" => SoundPreset::Telegraph,
+            // v1.2.0: "telegraph" renamed (never a telegraph timbre,
+            // just louder gain); old configs migrate to Clear.
+            "clear" | "telegraph" => SoundPreset::Clear,
             "night-study" => SoundPreset::NightStudy,
             "muted" => SoundPreset::Muted,
             _ => SoundPreset::Mechanical,
@@ -823,7 +833,7 @@ impl SoundPreset {
         match self {
             SoundPreset::Mechanical => "mechanical",
             SoundPreset::Soft => "soft",
-            SoundPreset::Telegraph => "telegraph",
+            SoundPreset::Clear => "clear",
             SoundPreset::NightStudy => "night-study",
             SoundPreset::Muted => "muted",
         }
@@ -832,19 +842,19 @@ impl SoundPreset {
         match self {
             SoundPreset::Mechanical => "机械标准",
             SoundPreset::Soft => "柔和机械",
-            SoundPreset::Telegraph => "电报机（同录音高增益）",
+            SoundPreset::Clear => "清晰机械（同录音）",
             SoundPreset::NightStudy => "夜书房（低音量）",
             SoundPreset::Muted => "静音",
         }
     }
     /// Presets only scale gain of the same real recordings; no
-    /// pitch synthesis. Telegraph is honestly just louder/sharper
-    /// gain staging of the Erika 5 clips.
+    /// pitch synthesis. Clear (renamed from the misleading
+    /// "clear" in v1.2.0) is a restrained gain staging.
     pub fn gain_scale(self) -> f32 {
         match self {
             SoundPreset::Mechanical => 1.0,
             SoundPreset::Soft => 0.55,
-            SoundPreset::Telegraph => 1.25,
+            SoundPreset::Clear => 0.9,
             SoundPreset::NightStudy => 0.35,
             SoundPreset::Muted => 0.0,
         }
@@ -1191,14 +1201,14 @@ pub struct NocturneConfig {
     #[serde(default = "default_paper_id")]
     pub paper: String,
     #[serde(default = "default_paper_w")]
-    pub paper_w: f32, // 520..=960
+    pub paper_w: f32, // reading-column width 600..=820 (paper is full-bleed)
     #[serde(default = "default_line_h")]
     pub line_height: f32, // 1.75..=1.9
     #[serde(default)]
     pub color_temp: f32, // -1..=1
     #[serde(default = "default_one")]
     pub fiber: f32,
-    #[serde(default = "default_one")]
+    #[serde(default = "default_aging")]
     pub aging: f32,
     #[serde(default = "default_true")]
     pub lamp_focus: bool,
@@ -1231,7 +1241,7 @@ pub struct NocturneConfig {
     #[serde(default = "default_preset")]
     pub sound_preset: String,
     #[serde(default = "default_volume")]
-    pub volume: f32, // 0..=1, default 0.35
+    pub volume: f32, // 0..=1, default 0.30 (v1.2.0 softer)
     #[serde(default = "default_true")]
     pub key_sound: bool,
     #[serde(default = "default_true")]
@@ -1255,9 +1265,10 @@ pub struct NocturneConfig {
 fn default_true() -> bool { true }
 fn default_theme_id() -> String { "paper-ink".into() }
 fn default_paper_id() -> String { "onionskin".into() }
-fn default_paper_w() -> f32 { 760.0 }
+fn default_paper_w() -> f32 { 720.0 }
 fn default_line_h() -> f32 { 1.82 }
 fn default_one() -> f32 { 1.0 }
+fn default_aging() -> f32 { 0.4 }
 fn default_brightness() -> f32 { 0.85 }
 fn default_beam() -> f32 { 50.0 }
 fn default_direction() -> f32 { 315.0 }
@@ -1267,7 +1278,7 @@ fn default_motion() -> String { "full".into() }
 fn default_scene() -> String { "full".into() }
 fn default_cursor() -> String { "ink-drop".into() }
 fn default_preset() -> String { "mechanical".into() }
-fn default_volume() -> f32 { 0.35 }
+fn default_volume() -> f32 { 0.30 }
 fn default_perf() -> String { "auto".into() }
 fn default_stiffness() -> f32 { MOTION.carriage.stiffness }
 fn default_damping() -> f32 { MOTION.carriage.damping }
@@ -1284,7 +1295,7 @@ impl Default for NocturneConfig {
             line_height: default_line_h(),
             color_temp: 0.0,
             fiber: 1.0,
-            aging: 1.0,
+            aging: 0.4,
             lamp_focus: true,
             lamp_carriage: true,
             lamp_desk: false,
@@ -1318,7 +1329,7 @@ impl NocturneConfig {
     pub fn clamped(mut self) -> Self {
         self.theme = DeskTheme::from_id(&self.theme).id().into();
         self.paper = PaperKind::from_id(&self.paper).id().into();
-        self.paper_w = self.paper_w.clamp(520.0, 960.0);
+        self.paper_w = self.paper_w.clamp(600.0, 820.0);
         self.line_height = self.line_height.clamp(1.75, 1.9);
         self.color_temp = self.color_temp.clamp(-1.0, 1.0);
         self.fiber = self.fiber.clamp(0.0, 2.0);
@@ -1463,11 +1474,11 @@ mod tests {
         assert_eq!(back, cfg.clamped());
         // old layout.json without the field / partial json defaults
         let partial: NocturneConfig = serde_json::from_str("{}").unwrap();
-        assert_eq!(partial.volume, 0.35);
+        assert_eq!(partial.volume, 0.30);
         assert!(NocturneConfig::import_json("{nope").is_err());
         // clamping
         let wild = NocturneConfig { paper_w: 5000.0, brightness: 9.0, window_cols: 99, ..Default::default() }.clamped();
-        assert_eq!(wild.paper_w, 960.0);
+        assert_eq!(wild.paper_w, 820.0);
         assert_eq!(wild.brightness, 1.2);
         assert_eq!(wild.window_cols, 6);
     }
@@ -1618,5 +1629,44 @@ mod tests {
         lat.record(80.0);
         lat.record(90.0);
         assert!(!lat.within_budget() || lat.p95() > 16.0);
+    }
+
+    #[test]
+    fn v120_body_contrast_and_material_tokens() {
+        // Body ink >= 7:1 on every paper at lamp/temp extremes.
+        for paper in PaperKind::ALL {
+            if paper == PaperKind::None { continue; }
+            let spec = paper_spec(paper);
+            for lamp in LampKind::ALL {
+                for illum in [0.0f32, 0.6, 1.2] {
+                    for temp in [-1.0f32, 0.0, 1.0] {
+                        let bg = lit_paper_base(paper, temp, lamp, illum);
+                        let ratio = crate::a11y::contrast_ratio(spec.ink, bg);
+                        assert!(ratio >= 7.0,
+                            "{} {:?} illum {illum} temp {temp}: {ratio:.2}",
+                            paper.id(), lamp);
+                    }
+                }
+            }
+            // micro-texture only: fibre alpha stays faint
+            assert!(paper_fibers(paper, 2.0, 900).iter().all(|f| f.alpha <= 0.10));
+        }
+        assert!(vignette_alpha(2.0, 1.0) <= 0.14);
+        // matte metal: brass token never a bright gold highlight
+        for theme in DeskTheme::ALL {
+            let p = desk_palette(theme);
+            assert!(p.brass <= 0x9a8560, "{theme:?} brass {:#x} too bright", p.brass);
+        }
+        // telegraph preset migrated/renamed, gain restrained
+        assert_eq!(SoundPreset::from_id("telegraph"), SoundPreset::Clear);
+        assert_eq!(SoundPreset::Clear.id(), "clear");
+        assert!(SoundPreset::Clear.gain_scale() <= 1.0);
+        assert!(!SoundPreset::Clear.label().contains("电报"));
+        // reading column clamp + softer defaults
+        let cfg = NocturneConfig::default();
+        assert_eq!(cfg.paper_w, 720.0);
+        assert_eq!(cfg.volume, 0.30);
+        assert_eq!(NocturneConfig { paper_w: 100.0, ..Default::default() }
+            .clamped().paper_w, 600.0);
     }
 }

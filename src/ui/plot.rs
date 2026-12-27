@@ -435,8 +435,15 @@ impl NovelStudio {
                 continue;
             }
             let hit = prep.hits.contains(&n.id);
+            let selected = !n.aggregate
+                && self.plot_gv.selected.as_deref() == Some(n.id.as_str());
+            let dragging = self.plot_gv.drag.as_ref()
+                .is_some_and(|d| d.id == n.id && d.moved);
             let (node_id, group, aggregate) =
                 (n.id.clone(), n.group.clone(), n.aggregate);
+            let node_id_down = node_id.clone();
+            let world = prep.world_pos[i];
+            let zoom = prep.zoom;
             let scene = scenes.iter().find(|sc| sc.id == n.id);
             let (cid, title) = scene
                 .map(|sc| (sc.chapter_id.clone(), sc.title.clone()))
@@ -449,18 +456,31 @@ impl NovelStudio {
                     .w(px(w)).h(px(h))
                     .flex().items_center().justify_center()
                     .rounded(px(radius::MD))
-                    .bg(if hit { t.amber } else { t.bg_card })
-                    .border(if hit { px(2.0) } else { px(1.0) })
-                    .border_color(if hit { t.amber } else { t.border })
+                    .bg(if hit || selected { t.amber } else { t.bg_card })
+                    .border(if hit || selected || dragging { px(2.0) } else { px(1.0) })
+                    .border_color(if hit || selected || dragging { t.amber } else { t.border })
                     .when(searching && !hit, |d| d.opacity(0.35))
+                    .when(dragging, |d| d.opacity(0.92).shadow_lg())
                     .text_size(px((text_size::SM * prep.zoom).clamp(9.0, 18.0)))
-                    .text_color(if hit { t.bg_app } else { t.text_primary })
-                    .cursor_pointer().hover(|s| s.bg(t.bg_hover))
+                    .text_color(if hit || selected { t.bg_app } else { t.text_primary })
+                    .cursor_grab().hover(|s| s.bg(t.bg_hover))
                     .on_mouse_down(MouseButton::Left, cx.listener(
-                        |_, _, _, cx| cx.stop_propagation()))
+                        move |this, event: &MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                            if !aggregate {
+                                this.graph_node_down(
+                                    "plot", &node_id_down,
+                                    (event.position.x.as_f32(),
+                                     event.position.y.as_f32()),
+                                    world, zoom);
+                            }
+                            cx.notify();
+                        }))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         if aggregate {
                             this.graph_state_mut("plot").toggle_collapsed(&group);
+                        } else if this.graph_click_suppressed("plot", &node_id) {
+                            // drag tail: do not jump to the scene
                         } else {
                             this.module = Module::Manuscript;
                             this.open_scene(cid.clone(), node_id.clone(),

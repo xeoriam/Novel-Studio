@@ -357,3 +357,31 @@ bash scripts/screenshot.sh                   # 截图对比（无基线退出 2�
 - [ ] 画质四档与 Auto 降档提示、HUD 帧率/输入延迟数值、Low 档编辑流畅度
 - [ ] 减少动态三档、高对比关纸纹光效、墨滴/竖线/块状光标
 - [ ] 截图基线真机生成（scripts/screenshot.sh --update-baseline 后人工确认）
+
+## v1.2.0 呈现优化真机回归（阶段1-3）
+
+> 开发环境已验（2026-12-26）：cargo test 222 passed / 8 ignored（v1.1.0 为 218，
+> 新增：正文对比度≥7:1 六纸×四灯×色温极值、哑光金属 token、电报机预设迁移、
+> 图谱 fit 不裁切、手动位置撤销/重置、拖动 4px 阈值）；release 构建
+> --version 1.2.0；--contrast-audit 290 对全过；ci-checks 30/30（含 Wayland
+> 特性证据）；smoke 19/19；bench 全过（300 场景打开中位 ~5ms）。
+> 音效：源录音自 Wikimedia Commons 同一文件重新获取并核许可（CC BY 4.0，
+> Work With Sounds / Konrad Gutkowski），return.wav 重切 0.74s、9 WAV 同源
+> 后期处理（scripts/process-sounds.py，峰值 ≤0.75、响度统一）——听感未经
+> 人耳试听，清脆/柔和程度以真机试听为准。
+> 临时 HOME 安装实测已做：预编译包 staging 目录 install.sh → --version
+> 输出 novel-studio 1.2.0 → --doctor 无严重问题（对比度 290 对全过）→
+> uninstall 后 ~/NovelStudio 数据保留。双包内含 docs/REGRESSION.md 本节、
+> 9 个音效 WAV 与 LICENSE-NOTICE.md。以下真机待验，未验证不声称已验。
+
+- [ ] 满版纸面：Manuscript 中文/双语/分屏纸张铺满、无右侧黑空白；侧栏开关/
+      窗口缩放纸面自适应；正文栏居中、行宽舒适；六纸×三主题正文清晰不被纹理干扰
+- [ ] 木质工具条：灯光短标签点击开关、拉绳台灯、字车/字头跟随列、回车回位；
+      Studio 高级参数折叠/展开、改动重启恢复、现代主题安全阀切回
+- [ ] 音效试听：return 回车清脆短促无杂音；连续打字整体柔和清新不刺耳；
+      空格选词不重复、快速输入不堆积；清晰机械/柔和/夜书房/静音预设与音量
+- [ ] 关系图：拖节点连线实时跟随、松开落位、关重开位置保持；拖空白平移、
+      滚轮缩放 50–200%、适应窗口全图可见、撤销移动/重置布局可恢复；
+      单击打开详情不被拖动误触发；世界观/情节图同验
+- [ ] fcitx5 中文输入（组合/上屏/候选窗）与满版纸面、图谱搜索框不冲突
+- [ ] 只读第二实例：图谱拖动位置只写 layout.json，不写项目库；正文编辑仍被拒

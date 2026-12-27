@@ -555,6 +555,146 @@ pub fn resolve_overlaps(
     }
 }
 
+
+// ---- v1.2.0 interactive graph: fit, manual positions, drag ---------------
+
+/// Fit-to-view viewport: whole graph visible with `margin` px spare
+/// on every side (doc 6.2: edge nodes never clipped, margin >= 24).
+/// Zoom is clamped to the usual 50%-200% and never above 100% for
+/// fit (small graphs keep natural node size, centred).
+pub fn fit_viewport(
+    pos: &[(f32, f32)],
+    node_w: f32,
+    node_h: f32,
+    view_w: f32,
+    view_h: f32,
+    margin: f32,
+) -> Viewport {
+    if pos.is_empty() || view_w <= 0.0 || view_h <= 0.0 {
+        return Viewport::default();
+    }
+    let (mut min_x, mut min_y) = (f32::MAX, f32::MAX);
+    let (mut max_x, mut max_y) = (f32::MIN, f32::MIN);
+    for &(x, y) in pos {
+        min_x = min_x.min(x - node_w / 2.0);
+        max_x = max_x.max(x + node_w / 2.0);
+        min_y = min_y.min(y - node_h / 2.0);
+        max_y = max_y.max(y + node_h / 2.0);
+    }
+    let (cw, ch) = ((max_x - min_x).max(1.0), (max_y - min_y).max(1.0));
+    let avail_w = (view_w - margin * 2.0).max(50.0);
+    let avail_h = (view_h - margin * 2.0).max(50.0);
+    let zoom = (avail_w / cw).min(avail_h / ch).clamp(ZOOM_MIN, 1.0);
+    Viewport {
+        zoom,
+        pan_x: view_w / 2.0 - (min_x + max_x) / 2.0 * zoom,
+        pan_y: view_h / 2.0 - (min_y + max_y) / 2.0 * zoom,
+    }
+}
+
+/// Manual node positions (user-dragged), layered over the automatic
+/// layout. Every committed change is undoable; `clear` (reset to
+/// automatic layout) is itself one undoable action. Persisted by the
+/// UI in layout.json keyed by node id — never in the project DB.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PositionOverrides {
+    pub map: HashMap<String, (f32, f32)>,
+    /// Undo stack: each action is (node id, previous position).
+    pub undo_stack: Vec<Vec<(String, Option<(f32, f32)>)>>,
+}
+
+impl PositionOverrides {
+    /// Live drag update: moves the node without touching undo.
+    pub fn set_live(&mut self, id: &str, pos: (f32, f32)) {
+        self.map.insert(id.to_string(), pos);
+    }
+    /// Commit a finished drag: `before` is the position (or None =
+    /// automatic layout) the node had when the drag started.
+    pub fn commit(&mut self, id: &str, before: Option<(f32, f32)>) {
+        self.undo_stack.push(vec![(id.to_string(), before)]);
+        if self.undo_stack.len() > 50 {
+            self.undo_stack.remove(0);
+        }
+    }
+    /// Remove every manual position (back to automatic layout);
+    /// undoable as a single action. No-op when already automatic.
+    pub fn clear(&mut self) {
+        if self.map.is_empty() {
+            return;
+        }
+        let action: Vec<(String, Option<(f32, f32)>)> =
+            self.map.drain().map(|(id, pos)| (id, Some(pos))).collect();
+        self.undo_stack.push(action);
+    }
+    /// Undo the last committed drag/reset. Returns true if applied.
+    pub fn undo(&mut self) -> bool {
+        let Some(action) = self.undo_stack.pop() else { return false };
+        for (id, before) in action {
+            match before {
+                Some(pos) => { self.map.insert(id, pos); }
+                None => { self.map.remove(&id); }
+            }
+        }
+        true
+    }
+    pub fn can_undo(&self) -> bool {
+        !self.undo_stack.is_empty()
+    }
+    /// Apply overrides over automatic layout positions (parallel to
+    /// `ids`); unknown ids are ignored, missing nodes keep layout.
+    pub fn apply(&self, ids: &[String], pos: &mut [(f32, f32)]) {
+        for (i, id) in ids.iter().enumerate() {
+            if let (Some(p), Some(slot)) = (self.map.get(id), pos.get_mut(i)) {
+                *slot = *p;
+            }
+        }
+    }
+}
+
+/// One in-progress node drag. Click vs drag is decided by the 4px
+/// movement threshold (doc 6.2) so plain clicks still open details.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NodeDrag {
+    pub id: String,
+    pub start_mouse: (f32, f32),
+    /// World position of the node when the drag started.
+    pub orig_world: (f32, f32),
+    /// Override that existed before the drag (for undo commit).
+    pub before: Option<(f32, f32)>,
+    pub zoom: f32,
+    pub moved: bool,
+}
+
+pub const DRAG_THRESHOLD_PX: f32 = 4.0;
+
+impl NodeDrag {
+    pub fn new(id: String, mouse: (f32, f32), orig_world: (f32, f32),
+               before: Option<(f32, f32)>, zoom: f32) -> Self {
+        Self { id, start_mouse: mouse, orig_world, before,
+               zoom: zoom.clamp(ZOOM_MIN, ZOOM_MAX), moved: false }
+    }
+    /// World position for the current mouse, or None while still
+    /// under the click threshold.
+    pub fn update(&mut self, mouse: (f32, f32)) -> Option<(f32, f32)> {
+        let (dx, dy) = (mouse.0 - self.start_mouse.0, mouse.1 - self.start_mouse.1);
+        if !self.moved && (dx * dx + dy * dy).sqrt() < DRAG_THRESHOLD_PX {
+            return None;
+        }
+        self.moved = true;
+        Some((self.orig_world.0 + dx / self.zoom,
+              self.orig_world.1 + dy / self.zoom))
+    }
+}
+
+/// Edge-label anchor: midpoint pushed perpendicular to the edge so
+/// the label pill sits beside the line instead of on it (doc 6.1).
+pub fn edge_label_pos(a: (f32, f32), b: (f32, f32), offset: f32) -> (f32, f32) {
+    let (mx, my) = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let len = (dx * dx + dy * dy).sqrt().max(0.01);
+    (mx - dy / len * offset, my + dx / len * offset)
+}
+
 // ---- timeline lanes --------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -790,6 +930,65 @@ mod tests {
         assert!(in_viewport(100.0, 100.0, 760.0, 380.0, 80.0));
         assert!(!in_viewport(2000.0, 100.0, 760.0, 380.0, 80.0));
         assert!(!in_viewport(-500.0, 100.0, 760.0, 380.0, 80.0));
+    }
+
+    #[test]
+    fn v120_fit_viewport_keeps_all_nodes_inside() {
+        // wide graph, left node near x=0 (the clipped-node bug)
+        let pos = vec![(60.0, 100.0), (700.0, 300.0), (380.0, 60.0)];
+        let v = fit_viewport(&pos, 118.0, 44.0, 760.0, 380.0, 24.0);
+        for &(x, y) in &pos {
+            let (sx, sy) = v.world_to_screen(x, y);
+            assert!(sx - 59.0 * v.zoom >= 23.0 && sx + 59.0 * v.zoom <= 737.0,
+                "x clipped: {sx} zoom {}", v.zoom);
+            assert!(sy - 22.0 * v.zoom >= 23.0 && sy + 22.0 * v.zoom <= 357.0,
+                "y clipped: {sy}");
+        }
+        // small graph: zoom capped at 100%, centred
+        let v = fit_viewport(&[(100.0, 100.0), (200.0, 100.0)],
+                             118.0, 44.0, 760.0, 380.0, 24.0);
+        assert_eq!(v.zoom, 1.0);
+        assert!((v.world_to_screen(150.0, 100.0).0 - 380.0).abs() < 0.01);
+        assert_eq!(fit_viewport(&[], 118.0, 44.0, 760.0, 380.0, 24.0),
+                   Viewport::default());
+    }
+
+    #[test]
+    fn v120_position_overrides_drag_undo_reset() {
+        let mut o = PositionOverrides::default();
+        let ids = vec!["a".to_string(), "b".to_string()];
+        let mut pos = vec![(0.0, 0.0), (100.0, 0.0)];
+        o.set_live("a", (50.0, 60.0));
+        o.commit("a", None);
+        o.apply(&ids, &mut pos);
+        assert_eq!(pos[0], (50.0, 60.0));
+        assert_eq!(pos[1], (100.0, 0.0), "untouched node keeps layout");
+        assert!(o.can_undo());
+        assert!(o.undo());
+        assert!(o.map.is_empty(), "undo of first drag = automatic again");
+        // reset is one undoable action restoring every manual pos
+        o.set_live("a", (1.0, 2.0));
+        o.set_live("b", (3.0, 4.0));
+        o.clear();
+        assert!(o.map.is_empty());
+        assert!(o.undo());
+        assert_eq!(o.map.get("a"), Some(&(1.0, 2.0)));
+        assert_eq!(o.map.get("b"), Some(&(3.0, 4.0)));
+        assert!(!PositionOverrides::default().undo());
+    }
+
+    #[test]
+    fn v120_node_drag_threshold_and_zoom_scaling() {
+        let mut d = NodeDrag::new("a".into(), (100.0, 100.0),
+                                  (200.0, 50.0), None, 2.0);
+        assert_eq!(d.update((102.0, 101.0)), None, "under 4px = click");
+        assert!(!d.moved);
+        // 40px screen at 200% zoom = 20 world units, 1:1 tracking
+        assert_eq!(d.update((140.0, 120.0)), Some((220.0, 60.0)));
+        assert!(d.moved);
+        // label sits beside the line, not on it
+        let (lx, ly) = edge_label_pos((0.0, 0.0), (100.0, 0.0), 12.0);
+        assert_eq!((lx, ly), (50.0, 12.0));
     }
 
     #[test]

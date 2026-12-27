@@ -279,7 +279,8 @@ pub(crate) struct NovelStudio {
     pub(crate) world_gv: GraphViewState,
     pub(crate) tl_gv: GraphViewState,
     pub(crate) graph_cache: std::cell::RefCell<
-        HashMap<String, (String, Vec<(f32, f32)>, (f32, f32))>>,
+        HashMap<String, (String, Vec<(f32, f32)>, (f32, f32),
+                         crate::graph::Viewport)>>,
     pub(crate) list_pages: HashMap<String, usize>,
     pub(crate) check_cfg: crate::checks::CheckRuleConfig,
     pub(crate) wlink_from: Option<String>,
@@ -395,6 +396,7 @@ pub(crate) struct NovelStudio {
     pub(crate) last_key_ms: u64,
     pub(crate) last_body_len: usize,
     pub(crate) press_open: bool,
+    pub(crate) studio_advanced: bool,
     pub(crate) last_frame: Option<std::time::Instant>,
     pub(crate) studio_msg: String,
     pub(crate) sup: SupplementUi,
@@ -830,9 +832,15 @@ impl NovelStudio {
             timeline_graph: false,
             tl_drag_frac: None,
             world_graph: false,
-            char_gv: GraphViewState::new(crate::graph::LayoutMode::Force),
-            plot_gv: GraphViewState::new(crate::graph::LayoutMode::Layered),
-            world_gv: GraphViewState::new(crate::graph::LayoutMode::Force),
+            char_gv: graph_state_with_positions(
+                crate::graph::LayoutMode::Force,
+                layout_cfg.graph_positions.get("characters")),
+            plot_gv: graph_state_with_positions(
+                crate::graph::LayoutMode::Layered,
+                layout_cfg.graph_positions.get("plot")),
+            world_gv: graph_state_with_positions(
+                crate::graph::LayoutMode::Force,
+                layout_cfg.graph_positions.get("world")),
             tl_gv: GraphViewState::new(crate::graph::LayoutMode::Force),
             graph_cache: std::cell::RefCell::new(HashMap::new()),
             list_pages: HashMap::new(),
@@ -948,6 +956,7 @@ impl NovelStudio {
             last_key_ms: 0,
             last_body_len: 0,
             press_open: false,
+            studio_advanced: false,
             last_frame: None,
             studio_msg: String::new(),
             sup: SupplementUi::new(window, cx),
@@ -1725,6 +1734,15 @@ impl NovelStudio {
         cfg.backup_reminder_days = self.writing.backup_reminder_days;
         cfg.a11y = self.a11y.clone();
         cfg.nocturne = self.nocturne.clone().clamped();
+        // v1.2.0 manual graph positions (layout.json only)
+        cfg.graph_positions = [
+            ("characters", &self.char_gv), ("world", &self.world_gv),
+            ("plot", &self.plot_gv),
+        ].into_iter()
+            .filter(|(_, st)| !st.overrides.map.is_empty())
+            .map(|(k, st)| (k.to_string(), st.overrides.map.iter()
+                .map(|(id, (x, y))| (id.clone(), [*x, *y])).collect()))
+            .collect();
         let _ = cfg.save(&self.root);
     }
 
@@ -2028,8 +2046,10 @@ impl Render for NovelStudio {
                     this.writing.split_ratio = frac.clamp(0.2, 0.8);
                     cx.notify();
                 }
-                if this.graph_pan_move(event.position.x.as_f32(),
-                                       event.position.y.as_f32()) {
+                if this.graph_drag_move(event.position.x.as_f32(),
+                                        event.position.y.as_f32())
+                    || this.graph_pan_move(event.position.x.as_f32(),
+                                           event.position.y.as_f32()) {
                     cx.notify();
                 }
                 if let Some(kind) = this.dragging {
@@ -2052,6 +2072,9 @@ impl Render for NovelStudio {
                     if this.writing.split_dragging {
                         this.writing.split_dragging = false;
                         this.persist_layout();
+                    }
+                    if this.graph_drag_end() {
+                        cx.notify();
                     }
                     this.graph_pan_end();
                     if this.dragging.take().is_some() {

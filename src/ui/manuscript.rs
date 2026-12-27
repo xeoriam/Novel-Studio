@@ -284,45 +284,70 @@ impl NovelStudio {
         if self.show_sel_rewrite {
             page = page.child(self.sel_rewrite_panel(t, cx));
         }
-        // editor area, centered reading width
+        // v1.2.0 full-bleed paper stage (doc 5.2.0): the paper
+        // fills the whole editor panel edge to edge; only the
+        // reading column inside it is width-limited and centred.
+        // Text hierarchy: meta row (label/word count, muted) above
+        // the paper, body ink on clean paper inside it.
+        let reading_w = if self.focus_mode {
+            self.writing.focus.paper_w
+        } else if self.desk_enabled() {
+            self.nocturne.paper_w
+        } else {
+            760.0
+        };
+        let paper_ink = crate::nocturne::paper_spec(self.nocturne.paper_kind()).ink;
         let editor_zh = div()
             .flex_1()
             .flex()
             .flex_col()
             .gap(px(space::S1))
-            .child(field_label(t, "中文正文 Chinese"))
+            .child(
+                div().flex().items_center().gap(px(space::S3))
+                    .child(field_label(t, "中文正文 Chinese"))
+                    .child(div().flex_1())
+                    .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                        .child(format!("{words_zh} 字 · 自动保存"))),
+            )
             .child(
                 div()
                     .flex_1()
                     .relative()
                     .overflow_hidden()
-                    .max_w(px(if self.focus_mode {
-                        self.writing.focus.paper_w
-                    } else if self.desk_enabled() {
-                        self.nocturne.paper_w
-                    } else { 860.0 }))
+                    .w_full()
                     .font_family(font::EDITOR_CJK)
                     .text_size(px(if self.focus_mode {
                         self.writing.focus.font_size
                     } else { text_size::EDITOR }))
                     .when(self.desk_enabled(), |d| {
-                        // S2/S3 paper surface: lit paper bg + texture
-                        // canvas behind the (untransformed) text layer.
-                        d.bg(rgb(self.paper_bg())).rounded(px(radius::LG))
-                            .border_1().border_color(t.border).p(px(space::S4))
+                        d.bg(rgb(self.paper_bg())).rounded(px(radius::MD))
+                            .border_1().border_color(t.border)
+                            .text_color(rgb(paper_ink))
                     })
                     .when(self.focus_mode && !self.desk_enabled()
                         && self.writing.focus.theme != "system", |d| {
-                        let (bg, _fg) = self.writing.focus.paper_colors();
-                        d.bg(rgb(bg)).rounded(px(radius::LG)).p(px(space::S4))
+                        let (bg, fg) = self.writing.focus.paper_colors();
+                        d.bg(rgb(bg)).rounded(px(radius::MD)).text_color(rgb(fg))
                     })
-                    .when(self.focus_mode, |d| {
-                        // Typewriter scrolling: paper padding keeps
-                        // the caret line at centre / upper-third.
-                        d.pt(px(self.writing.focus.typewriter_padding(720.0) / 3.0))
+                    .when(!self.desk_enabled() && !self.focus_mode, |d| {
+                        d.bg(t.bg_panel).rounded(px(radius::MD))
+                            .border_1().border_color(t.border)
                     })
                     .child(self.paper_canvas())
-                    .child(Textarea::new(&self.body_zh).h_full()),
+                    .child(
+                        div().h_full().w_full().flex().justify_center()
+                            .px(px(space::S4))
+                            .child(
+                                div().w_full().max_w(px(reading_w)).h_full()
+                                    .pt(px(space::S4))
+                                    .when(self.focus_mode, |d| {
+                                        // typewriter scrolling padding
+                                        d.pt(px(self.writing.focus
+                                            .typewriter_padding(720.0) / 3.0))
+                                    })
+                                    .child(Textarea::new(&self.body_zh).h_full()),
+                            ),
+                    ),
             );
         if self.writing.scriv_open {
             page = page.child(self.view_scrivenings(t, cx));
@@ -364,13 +389,41 @@ impl NovelStudio {
                 .flex()
                 .flex_col()
                 .gap(px(space::S1))
-                .child(field_label(t, "English Version"))
+                .child(
+                    div().flex().items_center().gap(px(space::S3))
+                        .child(field_label(t, "English Version"))
+                        .child(div().flex_1())
+                        .child(div().text_size(px(text_size::XS))
+                            .text_color(t.text_muted)
+                            .child(format!("{words_en} words"))),
+                )
                 .child(
                     div()
                         .flex_1()
+                        .relative()
+                        .overflow_hidden()
+                        .w_full()
                         .font_family(font::EDITOR)
                         .text_size(px(text_size::EDITOR))
-                        .child(Textarea::new(&self.body_en).h_full()),
+                        .when(self.desk_enabled(), |d| {
+                            d.bg(rgb(self.paper_bg())).rounded(px(radius::MD))
+                                .border_1().border_color(t.border)
+                                .text_color(rgb(paper_ink))
+                        })
+                        .when(!self.desk_enabled(), |d| {
+                            d.bg(t.bg_panel).rounded(px(radius::MD))
+                                .border_1().border_color(t.border)
+                        })
+                        .child(self.paper_canvas())
+                        .child(
+                            div().h_full().w_full().flex().justify_center()
+                                .px(px(space::S4))
+                                .child(
+                                    div().w_full().max_w(px(reading_w)).h_full()
+                                        .pt(px(space::S4))
+                                        .child(Textarea::new(&self.body_en).h_full()),
+                                ),
+                        ),
                 );
             page = page.child(
                 div()
@@ -381,7 +434,7 @@ impl NovelStudio {
                     .child(editor_en),
             );
         } else {
-            page = page.child(div().flex_1().flex().justify_center().child(editor_zh));
+            page = page.child(div().flex_1().flex().child(editor_zh));
         }
         if self.show_versions {
             page = page.child(self.snapshot_panel(t, cx));

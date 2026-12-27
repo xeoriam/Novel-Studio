@@ -223,10 +223,20 @@ impl NovelStudio {
             "characters", nodes, edges, &query, 118.0, 44.0, view_w, view_h);
         let hit_count = if query.trim().is_empty() { None } else { Some(prep.hits.len()) };
         let idx = |id: &str| prep.nodes.iter().position(|n| n.id == id);
-        let lines: Vec<((f32, f32), (f32, f32))> = prep.edges.iter()
-            .filter_map(|e| Some((prep.screen_pos[idx(&e.from)?],
-                                  prep.screen_pos[idx(&e.to)?])))
-            .filter(|(a, b)| {
+        // v1.2.0 selection: connected edges highlighted, rest dimmed
+        let selected_id = self.char_gv.selected.clone()
+            .or_else(|| self.sel_character.clone());
+        let lines: Vec<((f32, f32), (f32, f32), f32)> = prep.edges.iter()
+            .filter_map(|e| {
+                let alpha = match &selected_id {
+                    None => 0.75,
+                    Some(sel) if &e.from == sel || &e.to == sel => 1.0,
+                    Some(_) => 0.18,
+                };
+                Some((prep.screen_pos[idx(&e.from)?],
+                      prep.screen_pos[idx(&e.to)?], alpha))
+            })
+            .filter(|(a, b, _)| {
                 crate::graph::in_viewport(a.0, a.1, view_w, view_h, 140.0)
                     || crate::graph::in_viewport(b.0, b.1, view_w, view_h, 140.0)
             })
@@ -242,12 +252,13 @@ impl NovelStudio {
             gpui::canvas(
                 move |bounds, _, _| (bounds, lines),
                 move |_, (bounds, lines), window, _| {
-                    for ((x1, y1), (x2, y2)) in lines {
-                        let mut builder = PathBuilder::stroke(px(1.5));
+                    for ((x1, y1), (x2, y2), alpha) in lines {
+                        let mut builder = PathBuilder::stroke(
+                            px(if alpha >= 1.0 { 2.2 } else { 1.5 }));
                         builder.move_to(point(bounds.origin.x + px(x1), bounds.origin.y + px(y1)));
                         builder.line_to(point(bounds.origin.x + px(x2), bounds.origin.y + px(y2)));
                         if let Ok(path) = builder.build() {
-                            window.paint_path(path, line_color);
+                            window.paint_path(path, line_color.opacity(alpha));
                         }
                     }
                 },
@@ -255,17 +266,23 @@ impl NovelStudio {
             .absolute()
             .inset_0(),
         );
-        // relation kind labels at midpoints (culled with the nodes)
+        // relation labels: pill with solid bg, offset beside the
+        // line so text never sits on the stroke (doc 6.1/6.2)
         for e in &prep.edges {
             if let (Some(i), Some(j)) = (idx(&e.from), idx(&e.to)) {
-                let (mx, my) = ((prep.screen_pos[i].0 + prep.screen_pos[j].0) / 2.0,
-                                (prep.screen_pos[i].1 + prep.screen_pos[j].1) / 2.0);
+                let (mx, my) = crate::graph::edge_label_pos(
+                    prep.screen_pos[i], prep.screen_pos[j], 13.0);
                 if !crate::graph::in_viewport(mx, my, view_w, view_h, 60.0) {
                     continue;
                 }
+                let dim = selected_id.as_ref().is_some_and(
+                    |sel| &e.from != sel && &e.to != sel);
                 graph = graph.child(
-                    div().absolute().left(px(mx - 34.0)).top(px(my - 9.0))
-                        .w(px(68.0)).text_center()
+                    div().absolute().left(px(mx - 36.0)).top(px(my - 10.0))
+                        .w(px(72.0)).text_center()
+                        .px(px(4.0)).py(px(1.0)).rounded(px(8.0))
+                        .bg(t.bg_panel).border_1().border_color(t.border)
+                        .when(dim, |d| d.opacity(0.35))
                         .text_size(px(text_size::XS)).text_color(t.text_secondary)
                         .child(if e.count > 1 {
                             format!("{}×{}", e.label, e.count)
@@ -283,39 +300,71 @@ impl NovelStudio {
             }
             let hit = prep.hits.contains(&n.id);
             let selected = !n.aggregate
-                && self.sel_character.as_deref() == Some(n.id.as_str());
+                && selected_id.as_deref() == Some(n.id.as_str());
+            let dragging = self.char_gv.drag.as_ref()
+                .is_some_and(|d| d.id == n.id && d.moved);
+            let rel_count = relations.iter()
+                .filter(|r| r.from_id == n.id || r.to_id == n.id).count();
             let (node_id, group, aggregate) =
                 (n.id.clone(), n.group.clone(), n.aggregate);
-            let w = (if aggregate { 132.0 } else { 104.0 }) * prep.zoom;
+            let world = prep.world_pos[i];
+            let node_id_down = node_id.clone();
+            let zoom = prep.zoom;
+            let w = (if aggregate { 132.0 } else { 116.0 }) * prep.zoom;
+            let sub = if aggregate {
+                format!("{} 人 · 点击展开", n.count)
+            } else {
+                format!("{} · {} 条关系", n.group, rel_count)
+            };
+            let tip = format!("{}（{}）— 拖动移动，单击打开详情", n.label, sub);
             graph = graph.child(
                 div()
                     .id(SharedString::from(format!("graph-node-{}", n.id)))
-                    .absolute().left(px(x - w / 2.0)).top(px(y - 20.0 * prep.zoom))
-                    .w(px(w)).py(px(space::S2 * prep.zoom))
-                    .rounded(px(20.0))
+                    .absolute().left(px(x - w / 2.0)).top(px(y - 24.0 * prep.zoom))
+                    .w(px(w)).py(px(space::S1 * prep.zoom))
+                    .rounded(px(14.0))
                     .bg(if selected || hit { t.accent } else { t.bg_card })
-                    .border(if hit { px(2.0) } else { px(1.0) })
-                    .border_color(if hit { t.amber } else { t.border })
+                    .border(if selected || hit || dragging { px(2.0) } else { px(1.0) })
+                    .border_color(if dragging { t.amber }
+                                  else if selected { t.accent }
+                                  else if hit { t.amber } else { t.border })
                     .when(searching && !hit, |d| d.opacity(0.35))
-                    .text_center()
-                    .text_size(px((text_size::SM * prep.zoom).clamp(9.0, 18.0)))
-                    .text_color(if selected || hit { t.bg_app } else { t.text_primary })
-                    .cursor_pointer().hover(|s| s.bg(t.bg_hover))
+                    .when(dragging, |d| d.opacity(0.92).shadow_lg())
+                    .flex().flex_col().items_center()
+                    .cursor_grab().hover(|s| s.bg(t.bg_hover))
+                    .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                     .on_mouse_down(MouseButton::Left, cx.listener(
-                        |_, _, _, cx| cx.stop_propagation()))
+                        move |this, event: &MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                            if !aggregate {
+                                this.graph_node_down(
+                                    "characters", &node_id_down,
+                                    (event.position.x.as_f32(),
+                                     event.position.y.as_f32()),
+                                    world, zoom);
+                            }
+                            cx.notify();
+                        }))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         if aggregate {
                             this.graph_state_mut("characters").toggle_collapsed(&group);
-                        } else {
+                        } else if !this.graph_click_suppressed("characters", &node_id) {
                             this.open_character(node_id.clone(), window, cx);
                         }
                         cx.notify();
                     }))
-                    .child(n.label.clone()),
+                    .child(div().text_center()
+                        .text_size(px((text_size::SM * prep.zoom).clamp(9.0, 18.0)))
+                        .text_color(if selected || hit { t.bg_app } else { t.text_primary })
+                        .child(n.label.clone()))
+                    .child(div().text_center()
+                        .text_size(px((text_size::XS * prep.zoom).clamp(8.0, 13.0)))
+                        .text_color(if selected || hit { t.bg_app } else { t.text_muted })
+                        .child(sub)),
             );
         }
         card(t)
-            .child(section_title(t, "人物关系图 Relation Graph（点击节点打开详情，聚合节点点击展开）"))
+            .child(section_title(t, "人物关系图 Relation Graph（拖节点移动并保存 · 单击打开详情 · 聚合节点点击展开）"))
             .child(self.graph_toolbar(
                 t, cx, "characters", &self.char_graph_search,
                 "按身份筛选", &filter_keys, "按身份折叠", &group_keys, hit_count))

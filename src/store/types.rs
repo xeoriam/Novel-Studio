@@ -367,6 +367,11 @@ pub struct LayoutConfig {
     /// v1.1.0 Nocturne Desk preferences (layout only, never project DB).
     #[serde(default)]
     pub nocturne: crate::nocturne::NocturneConfig,
+    /// v1.2.0 manual graph node positions: graph key
+    /// (characters/world/plot) -> node id -> [x, y] world coords.
+    /// Layout only; the project DB/data layer is untouched.
+    #[serde(default)]
+    pub graph_positions: HashMap<String, HashMap<String, [f32; 2]>>,
 }
 fn default_theme() -> String { "auto".into() }
 fn default_true() -> bool { true }
@@ -400,7 +405,8 @@ impl Default for LayoutConfig {
                backup_reminder_days: 7,
                restic_repo: String::new(), restic_password_file: String::new(),
                a11y: crate::a11y::A11ySettings::default(),
-               nocturne: crate::nocturne::NocturneConfig::default() }
+               nocturne: crate::nocturne::NocturneConfig::default(),
+               graph_positions: HashMap::new() }
     }
 }
 impl LayoutConfig {

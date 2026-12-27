@@ -34,7 +34,7 @@ pub(crate) use app::{
 };
 #[allow(unused_imports)]
 pub(crate) use components::{btn, card, field_label, lucide, pager, pressed_binding, section_title};
-pub(crate) use graph_view::{GraphViewState, chip_keys};
+pub(crate) use graph_view::{GraphViewState, chip_keys, graph_state_with_positions};
 pub(crate) use pro::ProUi;
 pub(crate) use supplement::SupplementUi;
 pub(crate) use workbench::WorkbenchUi;

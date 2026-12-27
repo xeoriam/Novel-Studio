@@ -6,8 +6,9 @@
 
 use super::*;
 use crate::graph::{
-    DisplayEdge, DisplayNode, GEdge, GNode, LaneOrder, LayoutMode, Viewport,
-    apply_filter, collapse_groups, in_viewport, key_counts, layout, search_hits,
+    DisplayEdge, DisplayNode, GEdge, GNode, LaneOrder, LayoutMode, NodeDrag,
+    PositionOverrides, Viewport, apply_filter, collapse_groups, fit_viewport,
+    in_viewport, key_counts, layout, search_hits,
 };
 
 /// Interaction state for one graph surface. `which` keys:
@@ -23,6 +24,17 @@ pub(crate) struct GraphViewState {
     pub(crate) pan_last: Option<(f32, f32)>,
     /// Bumped by 重置布局 to invalidate the cached layout.
     pub(crate) layout_epoch: u64,
+    /// v1.2.0: user-dragged node positions (world coords, keyed by
+    /// node id), layered over the automatic layout; persisted in
+    /// layout.json, never in the project DB. Undoable.
+    pub(crate) overrides: PositionOverrides,
+    /// v1.2.0: selected node id (selection ring + edge highlight).
+    pub(crate) selected: Option<String>,
+    /// v1.2.0: in-progress node drag (4px click threshold).
+    pub(crate) drag: Option<NodeDrag>,
+    /// Node whose click must be swallowed because it just ended a
+    /// drag (dragging must not also open the detail page).
+    pub(crate) suppress_click: Option<String>,
 }
 
 impl GraphViewState {
@@ -35,6 +47,10 @@ impl GraphViewState {
             lane_order: LaneOrder::FirstEvent,
             pan_last: None,
             layout_epoch: 0,
+            overrides: PositionOverrides::default(),
+            selected: None,
+            drag: None,
+            suppress_click: None,
         }
     }
     pub(crate) fn toggle_collapsed(&mut self, group: &str) {
@@ -54,6 +70,11 @@ pub(crate) struct PreparedGraph {
     pub(crate) edges: Vec<DisplayEdge>,
     /// Screen-space centres, parallel to `nodes`.
     pub(crate) screen_pos: Vec<(f32, f32)>,
+    /// World-space centres (automatic layout + manual overrides).
+    pub(crate) world_pos: Vec<(f32, f32)>,
+    /// Effective viewport (fit-to-view while state viewport is the
+    /// untouched default, else the user's pan/zoom).
+    pub(crate) viewport: Viewport,
     pub(crate) hits: Vec<String>,
     pub(crate) total: usize,
     pub(crate) rendered: usize,
@@ -104,19 +125,33 @@ impl NovelStudio {
                 .collect::<Vec<_>>().join(","),
             &format!("{node_w}x{node_h}"),
         ]);
-        let world_pos = {
+        let mut world_pos = {
             let mut cache = self.graph_cache.borrow_mut();
             match cache.get(which) {
-                Some((sig, pos, _)) if *sig == signature => pos.clone(),
+                Some((sig, pos, _, _)) if *sig == signature => pos.clone(),
                 _ => {
                     let (pos, canvas) = layout(state.mode, &disp, &dedges, node_w, node_h);
-                    cache.insert(which.to_string(), (signature, pos.clone(), canvas));
+                    cache.insert(which.to_string(),
+                                 (signature, pos.clone(), canvas, Viewport::default()));
                     pos
                 }
             }
         };
+        // v1.2.0: manual (dragged) positions win over auto layout.
+        let ids: Vec<String> = disp.iter().map(|n| n.id.clone()).collect();
+        state.overrides.apply(&ids, &mut world_pos);
+        // Untouched viewport = fit whole graph with margin (no
+        // clipped edge nodes); any pan/zoom materialises it first.
+        let viewport = if state.viewport == Viewport::default() {
+            fit_viewport(&world_pos, node_w, node_h, view_w, view_h, 24.0)
+        } else {
+            state.viewport
+        };
+        if let Some(entry) = self.graph_cache.borrow_mut().get_mut(which) {
+            entry.3 = viewport;
+        }
         let screen_pos: Vec<(f32, f32)> = world_pos.iter()
-            .map(|&(x, y)| state.viewport.world_to_screen(x, y)).collect();
+            .map(|&(x, y)| viewport.world_to_screen(x, y)).collect();
         let rendered = screen_pos.iter()
             .filter(|&&(x, y)| in_viewport(x, y, view_w, view_h, 140.0)).count();
         PreparedGraph {
@@ -124,9 +159,11 @@ impl NovelStudio {
             nodes: disp,
             edges: dedges,
             screen_pos,
+            world_pos,
+            viewport,
             total,
             rendered,
-            zoom: state.viewport.zoom,
+            zoom: viewport.zoom,
         }
     }
 
@@ -151,6 +188,8 @@ impl NovelStudio {
         let w2 = which.to_string();
         let w3 = which.to_string();
         let w4 = which.to_string();
+        let effective_zoom = self.graph_cache.borrow().get(which)
+            .map(|e| e.3.zoom).unwrap_or(state.viewport.zoom);
         let layout_label = if which == "timeline" {
             format!("泳道排序：{}（切换）", state.lane_order.label())
         } else {
@@ -166,13 +205,15 @@ impl NovelStudio {
                     })
                     .child(btn(t, SharedString::from(format!("{which}-zoom-out")), "－", false)
                         .on_click(cx.listener(move |this, _, _, cx| {
+                            this.materialize_graph_viewport(&w1);
                             this.graph_state_mut(&w1).viewport.zoom_out();
                             cx.notify();
                         })))
                     .child(div().text_size(px(text_size::SM)).text_color(t.text_muted)
-                        .child(format!("{}%", state.viewport.zoom_percent())))
+                        .child(format!("{}%", (effective_zoom * 100.0).round() as i32)))
                     .child(btn(t, SharedString::from(format!("{which}-zoom-in")), "＋", false)
                         .on_click(cx.listener(move |this, _, _, cx| {
+                            this.materialize_graph_viewport(&w2);
                             this.graph_state_mut(&w2).viewport.zoom_in();
                             cx.notify();
                         })))
@@ -187,16 +228,42 @@ impl NovelStudio {
                             }
                             cx.notify();
                         })))
-                    .child(btn(t, SharedString::from(format!("{which}-reset")), "重置视图/布局", false)
+                    .child(btn(t, SharedString::from(format!("{which}-fit")), "适应窗口", false)
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            let st = this.graph_state_mut(&w4);
-                            st.viewport.reset();
-                            st.layout_epoch += 1;
-                            this.graph_cache.borrow_mut().remove(&w4);
+                            // back to untouched default = fit-to-view
+                            this.graph_state_mut(&w4).viewport.reset();
                             cx.notify();
                         })))
+                    .child(btn(t, SharedString::from(format!("{which}-undo-move")),
+                               "撤销移动", state.overrides.can_undo())
+                        .on_click(cx.listener({
+                            let w = which.to_string();
+                            move |this, _, _, cx| {
+                                if this.graph_state_mut(&w).overrides.undo() {
+                                    this.persist_layout();
+                                    this.status_msg = "已撤销上一次节点移动".into();
+                                }
+                                cx.notify();
+                            }
+                        })))
+                    .child(btn(t, SharedString::from(format!("{which}-reset")), "重置布局", false)
+                        .on_click(cx.listener({
+                            let w = which.to_string();
+                            move |this, _, _, cx| {
+                                let st = this.graph_state_mut(&w);
+                                st.viewport.reset();
+                                st.overrides.clear(); // undoable
+                                st.selected = None;
+                                st.layout_epoch += 1;
+                                this.graph_cache.borrow_mut().remove(&w);
+                                this.persist_layout();
+                                this.status_msg =
+                                    "图谱已回到自动布局（撤销移动可恢复手动位置）".into();
+                                cx.notify();
+                            }
+                        })))
                     .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
-                        .child("拖空白处平移 · 滚轮缩放（50%–200%）")),
+                        .child("拖节点移动 · 拖空白平移 · 滚轮缩放（50%–200%）")),
             );
         // filter chips
         if !filter_keys.is_empty() {
@@ -271,7 +338,10 @@ impl NovelStudio {
         div.cursor_grab()
             .on_mouse_down(MouseButton::Left, cx.listener(
                 move |this, event: &MouseDownEvent, _, cx| {
-                    this.graph_state_mut(&w_down).pan_last =
+                    this.materialize_graph_viewport(&w_down);
+                    let st = this.graph_state_mut(&w_down);
+                    st.selected = None; // blank click clears selection
+                    st.pan_last =
                         Some((event.position.x.as_f32(), event.position.y.as_f32()));
                     cx.notify();
                 },
@@ -283,6 +353,7 @@ impl NovelStudio {
                     let dy = event.delta.pixel_delta(px(20.0)).y.as_f32();
                     if dy.abs() > 0.01 {
                         let factor = (dy * 0.002).exp().clamp(0.8, 1.25);
+                        this.materialize_graph_viewport(&w_wheel);
                         this.graph_state_mut(&w_wheel).viewport
                             .zoom_at(center.0, center.1, factor);
                         cx.stop_propagation();
@@ -311,6 +382,87 @@ impl NovelStudio {
             self.graph_state_mut(which).pan_last = None;
         }
     }
+
+    /// Copy the effective (fit-to-view) viewport into state before
+    /// the first pan/zoom/drag, so interaction starts from what the
+    /// user actually sees instead of jumping to 100%.
+    pub(crate) fn materialize_graph_viewport(&mut self, which: &str) {
+        if self.graph_state(which).viewport == Viewport::default() {
+            let eff = self.graph_cache.borrow().get(which).map(|e| e.3);
+            if let Some(eff) = eff {
+                if eff != Viewport::default() {
+                    self.graph_state_mut(which).viewport = eff;
+                }
+            }
+        }
+    }
+
+    /// Node mouse-down: select + arm a potential drag (click still
+    /// opens the detail via on_click if movement stays < 4px).
+    pub(crate) fn graph_node_down(
+        &mut self,
+        which: &str,
+        id: &str,
+        mouse: (f32, f32),
+        orig_world: (f32, f32),
+        zoom: f32,
+    ) {
+        self.materialize_graph_viewport(which);
+        let st = self.graph_state_mut(which);
+        st.selected = Some(id.to_string());
+        st.pan_last = None;
+        let before = st.overrides.map.get(id).copied();
+        st.drag = Some(NodeDrag::new(id.to_string(), mouse, orig_world, before, zoom));
+    }
+
+    /// Root mouse-move hook: continue any in-progress node drag.
+    /// Returns true when a drag consumed the move.
+    pub(crate) fn graph_drag_move(&mut self, x: f32, y: f32) -> bool {
+        for which in ["characters", "plot", "world", "timeline"] {
+            let st = self.graph_state_mut(which);
+            if let Some(drag) = &mut st.drag {
+                if let Some(pos) = drag.update((x, y)) {
+                    let id = drag.id.clone();
+                    st.overrides.set_live(&id, pos);
+                    return true;
+                }
+                return false; // armed but still a click candidate
+            }
+        }
+        false
+    }
+
+    /// Root mouse-up hook: commit a finished drag (undoable +
+    /// persisted to layout.json). Returns true if a node moved.
+    pub(crate) fn graph_drag_end(&mut self) -> bool {
+        let mut moved = false;
+        for which in ["characters", "plot", "world", "timeline"] {
+            let st = self.graph_state_mut(which);
+            if let Some(drag) = st.drag.take() {
+                if drag.moved {
+                    st.overrides.commit(&drag.id, drag.before);
+                    st.suppress_click = Some(drag.id.clone());
+                    moved = true;
+                }
+            }
+        }
+        if moved {
+            self.persist_layout();
+            self.status_msg = "节点位置已保存（撤销移动可恢复）".into();
+        }
+        moved
+    }
+
+    /// True (once) if this node's click is the tail of a drag.
+    pub(crate) fn graph_click_suppressed(&mut self, which: &str, id: &str) -> bool {
+        let st = self.graph_state_mut(which);
+        if st.suppress_click.as_deref() == Some(id) {
+            st.suppress_click = None;
+            true
+        } else {
+            false
+        }
+    }
 }
 
 /// Filter/collapse chip data for a node set.
@@ -319,4 +471,19 @@ pub(crate) fn chip_keys(nodes: &[GNode]) -> (Vec<(String, usize)>, Vec<(String, 
         key_counts(nodes.iter().map(|n| n.filter_key.as_str())),
         key_counts(nodes.iter().map(|n| n.group.as_str())),
     )
+}
+
+/// Build a graph state with persisted manual positions restored.
+pub(crate) fn graph_state_with_positions(
+    mode: LayoutMode,
+    saved: Option<&std::collections::HashMap<String, [f32; 2]>>,
+) -> GraphViewState {
+    let mut st = GraphViewState::new(mode);
+    if let Some(saved) = saved {
+        st.overrides.map = saved.iter()
+            .filter(|(_, [x, y])| x.is_finite() && y.is_finite())
+            .map(|(id, [x, y])| (id.clone(), (*x, *y)))
+            .collect();
+    }
+    st
 }

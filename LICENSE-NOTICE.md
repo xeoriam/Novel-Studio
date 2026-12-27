@@ -1,4 +1,4 @@
-# Novel Studio v1.1.0 — License Notice / 许可说明
+# Novel Studio v1.2.0 — License Notice / 许可说明
 
 ## Novel Studio 本身
 
@@ -18,7 +18,7 @@ License**。完整许可文本见随包附带的 `assets/icons/LICENSE-lucide.tx
 （经 `install.sh` 安装后位于 `~/.local/share/novel-studio/icons/LICENSE-lucide.txt`）。
 再分发这些图标时，请保留该许可文件中的版权与许可声明。
 
-## 打字机音效录音（v1.1.0）
+## 打字机音效录音（v1.1.0 接入，v1.2.0 同源重切）
 
 `assets/sounds/` 中的 9 个 WAV 切片（key-1..6、space、backspace、return）
 剪辑自真实录音 **“WWS Typewriter.ogg”**（Erika 5 机械打字机，录音者
@@ -27,6 +27,11 @@ Work With Sounds / Konrad Gutkowski），以 **Creative Commons Attribution
 https://commons.wikimedia.org/wiki/File:WWS_Typewriter.ogg
 许可文本：https://creativecommons.org/licenses/by/4.0/
 本软件对录音所做的修改：截取片段、淡入淡出、音量归一化、转单声道 WAV。
+v1.2.0 进一步修改（音源不变、无合成）：return.wav 重新截取为干净的回车
+滑轨片段（源录音 20.50–21.24s，0.74s；v1.1.0 的 1.30s 切片含后续键击与
+手部噪声）；全部 9 个切片做低切（150/220Hz 高通）、轻度频谱降噪（噪声
+样本取自同一录音的安静段）、软起音/淡出、响度统一与峰值封顶。处理脚本
+随源码包提供：scripts/process-sounds.py（源 .ogg 不随包分发）。
 行末铃、Tab、棘轮、擒纵等事件无已核实录音，保持静音，未使用合成音。
 Freesound 上核实为 CC0 的候选录音（ramsamba 的 Typewriter Bell /
 Carriage Return、keithpeter 的 Olivetti Lettera 22）因下载需账号登录

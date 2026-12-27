@@ -179,14 +179,21 @@ impl NovelStudio {
             .filter(|l| l.derived)
             .map(|l| (l.from_id.clone(), l.to_id.clone())).collect();
         let idx = |id: &str| prep.nodes.iter().position(|n| n.id == id);
-        let lines: Vec<((f32, f32), (f32, f32), bool)> = prep.edges.iter()
+        let selected_id = self.world_gv.selected.clone()
+            .or_else(|| self.sel_world.clone());
+        let lines: Vec<((f32, f32), (f32, f32), bool, f32)> = prep.edges.iter()
             .filter_map(|e| {
                 let derived = derived_ids.iter()
                     .any(|(a, b)| a == &e.from && b == &e.to);
+                let alpha = match &selected_id {
+                    None => 0.8,
+                    Some(sel) if &e.from == sel || &e.to == sel => 1.0,
+                    Some(_) => 0.18,
+                };
                 Some((prep.screen_pos[idx(&e.from)?],
-                      prep.screen_pos[idx(&e.to)?], derived))
+                      prep.screen_pos[idx(&e.to)?], derived, alpha))
             })
-            .filter(|(a, b, _)| {
+            .filter(|(a, b, _, _)| {
                 crate::graph::in_viewport(a.0, a.1, view_w, view_h, 140.0)
                     || crate::graph::in_viewport(b.0, b.1, view_w, view_h, 140.0)
             })
@@ -201,16 +208,40 @@ impl NovelStudio {
         .child(gpui::canvas(
             move |bounds, _, _| (bounds, lines),
             move |_, (bounds, lines), window, _| {
-                for ((x1, y1), (x2, y2), derived) in lines {
-                    let mut builder = PathBuilder::stroke(px(if derived { 1.0 } else { 1.8 }));
+                for ((x1, y1), (x2, y2), derived, alpha) in lines {
+                    let mut builder = PathBuilder::stroke(px(
+                        if alpha >= 1.0 { 2.4 } else if derived { 1.0 } else { 1.8 }));
                     builder.move_to(point(bounds.origin.x + px(x1), bounds.origin.y + px(y1)));
                     builder.line_to(point(bounds.origin.x + px(x2), bounds.origin.y + px(y2)));
                     if let Ok(path) = builder.build() {
-                        window.paint_path(path, if derived { derived_c } else { solid });
+                        window.paint_path(path,
+                            (if derived { derived_c } else { solid }).opacity(alpha));
                     }
                 }
             },
         ).absolute().inset_0());
+        // v1.2.0: edge labels as pills beside the line
+        for e in &prep.edges {
+            if e.label.is_empty() { continue; }
+            if let (Some(i), Some(j)) = (idx(&e.from), idx(&e.to)) {
+                let (mx, my) = crate::graph::edge_label_pos(
+                    prep.screen_pos[i], prep.screen_pos[j], 13.0);
+                if !crate::graph::in_viewport(mx, my, view_w, view_h, 60.0) {
+                    continue;
+                }
+                let dim = selected_id.as_ref().is_some_and(
+                    |sel| &e.from != sel && &e.to != sel);
+                graph = graph.child(
+                    div().absolute().left(px(mx - 36.0)).top(px(my - 10.0))
+                        .w(px(72.0)).text_center()
+                        .px(px(4.0)).py(px(1.0)).rounded(px(8.0))
+                        .bg(t.bg_panel).border_1().border_color(t.border)
+                        .when(dim, |d| d.opacity(0.35))
+                        .text_size(px(text_size::XS)).text_color(t.text_secondary)
+                        .child(e.label.clone()),
+                );
+            }
+        }
         let searching = !query.trim().is_empty();
         for (i, n) in prep.nodes.iter().enumerate() {
             let (x, y) = prep.screen_pos[i];
@@ -219,40 +250,69 @@ impl NovelStudio {
             }
             let hit = prep.hits.contains(&n.id);
             let selected = !n.aggregate
-                && self.sel_world.as_deref() == Some(n.id.as_str());
+                && selected_id.as_deref() == Some(n.id.as_str());
+            let dragging = self.world_gv.drag.as_ref()
+                .is_some_and(|d| d.id == n.id && d.moved);
             let (node_id, group, aggregate) =
                 (n.id.clone(), n.group.clone(), n.aggregate);
-            let w = (if aggregate { 132.0 } else { 112.0 }) * prep.zoom;
+            let node_id_down = node_id.clone();
+            let world = prep.world_pos[i];
+            let zoom = prep.zoom;
+            let w = (if aggregate { 132.0 } else { 120.0 }) * prep.zoom;
+            let sub = if aggregate {
+                format!("{} 条 · 点击展开", n.count)
+            } else {
+                n.group.clone()
+            };
+            let tip = format!("{}（{}）— 拖动移动，单击打开详情", n.label, sub);
             graph = graph.child(
                 div().id(SharedString::from(format!("wgraph-node-{}", n.id)))
-                    .absolute().left(px(x - w / 2.0)).top(px(y - 22.0 * prep.zoom))
-                    .w(px(w)).py(px(space::S2 * prep.zoom))
-                    .rounded(px(18.0))
+                    .absolute().left(px(x - w / 2.0)).top(px(y - 24.0 * prep.zoom))
+                    .w(px(w)).py(px(space::S1 * prep.zoom))
+                    .rounded(px(14.0))
                     .bg(if selected || hit { color_of(&n.group) } else { t.bg_card })
-                    .border_2().border_color(color_of(&n.group))
+                    .border_2().border_color(
+                        if dragging { t.amber } else { color_of(&n.group) })
                     .when(searching && !hit, |d| d.opacity(0.35))
-                    .text_center()
-                    .text_size(px((text_size::SM * prep.zoom).clamp(9.0, 18.0)))
-                    .text_color(if selected || hit { t.bg_app } else { t.text_primary })
-                    .cursor_pointer().hover(|s| s.bg(t.bg_hover))
+                    .when(dragging, |d| d.opacity(0.92).shadow_lg())
+                    .flex().flex_col().items_center()
+                    .cursor_grab().hover(|s| s.bg(t.bg_hover))
+                    .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                     .on_mouse_down(MouseButton::Left, cx.listener(
-                        |_, _, _, cx| cx.stop_propagation()))
+                        move |this, event: &MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                            if !aggregate {
+                                this.graph_node_down(
+                                    "world", &node_id_down,
+                                    (event.position.x.as_f32(),
+                                     event.position.y.as_f32()),
+                                    world, zoom);
+                            }
+                            cx.notify();
+                        }))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         if aggregate {
                             this.graph_state_mut("world").toggle_collapsed(&group);
-                        } else {
+                        } else if !this.graph_click_suppressed("world", &node_id) {
                             this.open_world(node_id.clone(), window, cx);
                         }
                         cx.notify();
                     }))
-                    .child(n.label.clone()),
+                    .child(div().text_center()
+                        .text_size(px((text_size::SM * prep.zoom).clamp(9.0, 18.0)))
+                        .text_color(if selected || hit { t.bg_app } else { t.text_primary })
+                        .child(n.label.clone()))
+                    .child(div().text_center()
+                        .text_size(px((text_size::XS * prep.zoom).clamp(8.0, 13.0)))
+                        .text_color(if selected || hit { t.bg_app } else { t.text_muted })
+                        .child(sub)),
             );
         }
         let stored = links.iter().filter(|l| !l.derived).count();
         let derived = links.len() - stored;
         col = col.child(
             card(t)
-                .child(section_title(t, "世界观关系图谱 World Graph（节点按分类着色，点击打开详情，聚合节点点击展开）"))
+                .child(section_title(t, "世界观关系图谱 World Graph（拖节点移动并保存 · 单击打开详情 · 聚合节点点击展开）"))
                 .child(self.graph_toolbar(
                     t, cx, "world", &self.world_graph_search,
                     "按分类筛选", &filter_keys, "按分类折叠", &group_keys, hit_count))
