@@ -14,75 +14,65 @@ impl NovelStudio {
             .gap(px(space::S4))
             .child(
                 div()
-                    .text_size(px(text_size::LG))
+                    .text_size(px(crate::theme::scaled_text(text_size::LG)))
                     .text_color(t.text_primary)
-                    .child("Settings 设置"),
+                    .child("Studio / Settings 设置"),
             );
-        // theme
-        page = page.child(
-            card(t).child(section_title(t, "主题 Theme")).child(
-                div()
-                    .flex()
-                    .gap(px(space::S2))
-                    .child(
-                        btn(
-                            t,
-                            "theme-auto",
-                            "Auto 跟随系统",
-                            self.theme_pref == ThemePref::Auto,
-                        )
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.theme_pref = ThemePref::Auto;
-                            this.sync_component_theme(window, cx);
-                            cx.notify();
-                        })),
-                    )
-                    .child(
-                        btn(
-                            t,
-                            "theme-dark",
-                            "Dark 深色",
-                            self.theme_pref == ThemePref::Dark,
-                        )
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.theme_pref = ThemePref::Dark;
-                            this.sync_component_theme(window, cx);
-                            cx.notify();
-                        })),
-                    )
-                    .child(
-                        btn(
-                            t,
-                            "theme-light",
-                            "Light 浅色",
-                            self.theme_pref == ThemePref::Light,
-                        )
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.theme_pref = ThemePref::Light;
-                            this.sync_component_theme(window, cx);
-                            cx.notify();
-                        })),
-                    ),
-            ),
-        );
+        // v2.0.0 appearance: one default + night + high contrast.
+        // Modern theme retired; old configs migrate (see v2.rs).
+        {
+            let mut row = div().flex().flex_wrap().gap(px(space::S2));
+            for a in crate::v2::Appearance::ALL {
+                row = row.child(
+                    btn(t, SharedString::from(format!("appearance-{}", a.id())),
+                        a.label(), self.appearance == a)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.set_appearance(a);
+                        this.sync_component_theme(window, cx);
+                        cx.notify();
+                    })),
+                );
+            }
+            row = row.child(
+                btn(t, "density-cycle",
+                    format!("密度：{}", self.density.label()), false)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.density = this.density.next();
+                    this.status_msg = format!("密度：{}（只影响列表与卡片，正文不变）",
+                        this.density.label());
+                    this.persist_layout();
+                    cx.notify();
+                })),
+            );
+            page = page.child(
+                card(t).child(section_title(t, "外观 Appearance · 密度 Density"))
+                    .child(row)
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
+                        .text_color(t.text_muted).child(
+                        "材质分工：纸=内容，木=容器，哑光金属=结构件，墨=文字。现代主题已退役，旧配置自动迁移、纸/灯/音不丢。")),
+            );
+        }
         // v1.1.0 Studio parameter panel (Nocturne Desk)
         page = page.child(self.studio_panel(t, cx));
+        page = page.child(fold_header(t, cx, "settings:safety",
+            self.section_open("settings:safety"), None));
+        if self.section_open("settings:safety") {
         // v0.6.0: version + data safety (trash / backup / integrity)
         {
             let mut safety = card(t)
                 .child(section_title(t, &format!("数据安全 Data Safety · Novel Studio {}", doctor::VERSION)))
-                .child(div().text_size(px(text_size::SM)).text_color(t.text_secondary).child(
+                .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary).child(
                     "防抖自动保存（800ms）+ 原子写盘；删除进回收站可恢复；启动时数据库完整性检查 + 每日自动备份（项目 backups/，保留 7 份）。命令行自检：novel-studio --doctor",
                 ));
             if let Some(p) = &self.project {
                 safety = safety.child(
-                    div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                    div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                         .child(p.integrity_note.clone()),
                 );
                 let trash = p.trash_items();
                 if trash.is_empty() {
                     safety = safety.child(
-                        div().text_size(px(text_size::SM)).text_color(t.text_muted)
+                        div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted)
                             .child("回收站为空。"),
                     );
                 }
@@ -94,7 +84,7 @@ impl NovelStudio {
                     let purge_id = item.id.clone();
                     safety = safety.child(
                         div().flex().items_center().gap(px(space::S3))
-                            .child(div().flex_1().text_size(px(text_size::SM))
+                            .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                                 .text_color(t.text_secondary)
                                 .child(format!("{} · {} · {}", item.kind, item.title, format_time(item.deleted_at))))
                             .child(btn(t, SharedString::from(format!("trash-restore-{restore_id}")), "恢复", false)
@@ -176,6 +166,10 @@ impl NovelStudio {
             page = page.child(safety);
             page = page.child(self.data_safety_panel(t, cx));
         }
+        }
+        page = page.child(fold_header(t, cx, "settings:workspace",
+            self.section_open("settings:workspace"), None));
+        if self.section_open("settings:workspace") {
         // workspace presets
         page = page.child(
             card(t).child(section_title(t, "工作区预设 Workspace Preset（布局自动保存，重启恢复）"))
@@ -191,9 +185,13 @@ impl NovelStudio {
                             this.focus_mode = true; this.module = Module::Manuscript; cx.notify();
                         }))),
                 )
-                .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                     .child("Writing：正文+目录，隐藏 Inspector；Planning：情节看板+双面板；Research：知识库+双面板。面板显隐/宽度/主题存入数据根目录 layout.json。")),
         );
+        }
+        page = page.child(fold_header(t, cx, "settings:project",
+            self.section_open("settings:project"), None));
+        if self.section_open("settings:project") {
         // current project meta
         if let Some(p) = &self.project {
             page = page.child(
@@ -201,7 +199,7 @@ impl NovelStudio {
                     .child(section_title(t, "当前项目"))
                     .child(
                         div()
-                            .text_size(px(text_size::BASE))
+                            .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                             .text_color(t.text_primary)
                             .child(format!(
                                 "{} · {} · 目标 {} 字",
@@ -210,7 +208,7 @@ impl NovelStudio {
                     )
                     .child(
                         div()
-                            .text_size(px(text_size::SM))
+                            .text_size(px(crate::theme::scaled_text(text_size::SM)))
                             .text_color(t.text_muted)
                             .font_family(font::MONO)
                             .child(p.dir.display().to_string()),
@@ -311,32 +309,47 @@ impl NovelStudio {
                     )),
                 ),
         );
-        page = page.child(self.prompt_versions_panel(t, cx));
-        page = page.child(self.git_panel(t, cx));
-        page = page.child(self.restic_panel(t, cx));
-        page = page.child(self.check_rules_panel(t, cx));
-        page = page.child(self.check_feedback_panel(t, cx));
-        page = page.child(self.keybindings_panel(t, cx));
-        page = page.child(self.tools_help_panel(t, cx));
+        }
+        for key in ["settings:prompts", "settings:git", "settings:restic",
+                    "settings:check-rules", "settings:check-feedback",
+                    "settings:keybindings", "settings:tools-help"] {
+            page = page.child(fold_header(t, cx, key, self.section_open(key), None));
+            if self.section_open(key) {
+                page = page.child(match key {
+                    "settings:prompts" => self.prompt_versions_panel(t, cx),
+                    "settings:git" => self.git_panel(t, cx),
+                    "settings:restic" => self.restic_panel(t, cx),
+                    "settings:check-rules" => self.check_rules_panel(t, cx),
+                    "settings:check-feedback" => self.check_feedback_panel(t, cx),
+                    "settings:keybindings" => self.keybindings_panel(t, cx),
+                    _ => self.tools_help_panel(t, cx),
+                });
+            }
+        }
         if !self.tool_status.is_empty() {
             page = page.child(
-                div().text_size(px(text_size::SM)).text_color(t.text_secondary)
+                div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                     .child(self.tool_status.clone()),
             );
         }
-        page.child(
+        page = page.child(fold_header(t, cx, "settings:privacy",
+            self.section_open("settings:privacy"), None));
+        if self.section_open("settings:privacy") {
+            page = page.child(
             card(t)
                 .child(section_title(t, "数据与隐私"))
                 .child(
                     div()
-                        .text_size(px(text_size::SM))
+                        .text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_secondary)
                         .child(format!(
                             "数据根目录: {}（可用环境变量 NOVEL_STUDIO_HOME 修改）。正文为 Markdown 文件，结构化数据为 SQLite，全部本地保存，不联网、不注册、无遥测。AI 未经确认不得覆盖原稿。",
                             self.root.display()
                         )),
                 ),
-        )
+            );
+        }
+        page
     }
 
     /// Git integration panel (v0.5.0): real system git CLI.
@@ -348,7 +361,7 @@ impl NovelStudio {
                 .child(lucide(include_bytes!("../../assets/icons/git-commit-horizontal.svg"),
                     t.accent, 15.0))
                 .child(section_title(t, "Git 版本控制（系统 git CLI）")))
-            .child(div().text_size(px(text_size::SM))
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
                 .text_color(if status.available { t.green } else { t.red })
                 .child(if status.available {
                     format!("{} · 项目{}", status.version,
@@ -394,11 +407,11 @@ impl NovelStudio {
             panel = panel.child(
                 div().flex().items_center().gap(px(space::S2))
                     .child(div().w(px(76.0)).font_family(font::MONO)
-                        .text_size(px(text_size::SM)).text_color(t.accent)
+                        .text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.accent)
                         .child(commit.hash.clone()))
-                    .child(div().w(px(118.0)).text_size(px(text_size::XS)).text_color(t.text_muted)
+                    .child(div().w(px(118.0)).text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                         .child(commit.date.clone()))
-                    .child(div().flex_1().text_size(px(text_size::SM)).text_color(t.text_primary)
+                    .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_primary)
                         .child(commit.subject.clone()))
                     .child(btn(t, SharedString::from(format!("git-files-{hash}")), "变更文件", false)
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -431,7 +444,7 @@ impl NovelStudio {
                         .rounded(px(radius::SM)).cursor_pointer()
                         .hover(|s| s.bg(t.bg_hover))
                         .font_family(font::MONO)
-                        .text_size(px(text_size::SM)).text_color(t.text_secondary)
+                        .text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             // hash of the commit whose files are listed is
                             // kept at the head of git_files via marker row
@@ -458,7 +471,7 @@ impl NovelStudio {
         if let Some((title, content)) = &self.git_file_view {
             panel = panel.child(
                 card(t).child(section_title(t, &format!("文件版本预览：{title}")))
-                    .child(div().text_size(px(text_size::SM)).text_color(t.text_secondary)
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                         .child(content.clone())),
             );
         }
@@ -466,9 +479,9 @@ impl NovelStudio {
             let hash = hash.clone();
             panel = panel.child(
                 card(t).border_color(t.amber)
-                    .child(div().text_size(px(text_size::BASE)).text_color(t.text_primary)
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::BASE))).text_color(t.text_primary)
                         .child(format!("确认恢复到提交 {hash}？")))
-                    .child(div().text_size(px(text_size::SM)).text_color(t.text_secondary)
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                         .child("恢复前会自动提交当前状态为安全快照；恢复本身不会自动提交，你可以再提交为新版本或撤销。"))
                     .child(div().flex().gap(px(space::S2))
                         .child(btn(t, "git-restore-confirm", "确认恢复", true)
@@ -519,14 +532,14 @@ impl NovelStudio {
                 .child(lucide(include_bytes!("../../assets/icons/database-backup.svg"),
                     t.accent, 15.0))
                 .child(section_title(t, "Restic 加密备份（系统 restic CLI）")))
-            .child(div().text_size(px(text_size::SM))
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
                 .text_color(if status.available { t.green } else { t.red })
                 .child(if status.available {
                     status.version.clone()
                 } else {
                     "系统未安装 restic：Ubuntu 运行 sudo apt install restic 后可用（本机未实测备份，命令构造有单元测试）".into()
                 }))
-            .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                 .child("密码只来自密码文件或环境变量 RESTIC_PASSWORD，绝不写入项目文件/日志。恢复先到隔离目录，不直接覆盖当前项目。"))
             .child(field_label(t, "仓库路径 Repository"))
             .child(Input::new(&self.restic_repo_input))
@@ -592,7 +605,7 @@ impl NovelStudio {
                         cx.notify();
                     }))))
             .children(self.restic_snapshots.iter().map(|line| {
-                div().font_family(font::MONO).text_size(px(text_size::XS))
+                div().font_family(font::MONO).text_size(px(crate::theme::scaled_text(text_size::XS)))
                     .text_color(t.text_secondary).child(line.clone())
             }))
     }
@@ -608,10 +621,10 @@ impl NovelStudio {
             let selected = self.kb_command == *cmd;
             panel = panel.child(
                 div().flex().items_center().gap(px(space::S2))
-                    .child(div().flex_1().text_size(px(text_size::SM)).text_color(t.text_primary)
+                    .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_primary)
                         .child(label.clone()))
                     .child(div().w(px(150.0)).font_family(font::MONO)
-                        .text_size(px(text_size::SM))
+                        .text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(if selected { t.accent } else { t.text_secondary })
                         .child(binding.clone()))
                     .child(btn(t, SharedString::from(format!("kb-select-{cmd}")),
@@ -625,7 +638,7 @@ impl NovelStudio {
             );
         }
         for c in &conflicts {
-            panel = panel.child(div().text_size(px(text_size::SM)).text_color(t.red)
+            panel = panel.child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.red)
                 .child(format!("⚠ 快捷键冲突：{c}")));
         }
         panel.child(

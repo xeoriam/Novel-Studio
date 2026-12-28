@@ -84,6 +84,22 @@ impl Module {
     }
     /// Lucide official SVG icons (ISC, assets/icons/LICENSE-lucide.txt),
     /// embedded in the binary and rendered via GPUI's SVG element.
+    /// Short activity-bar label (v1.3.0: no 4-char truncation).
+    pub(crate) fn short_label(&self) -> &'static str {
+        match self {
+            Module::Dashboard => "书桌",
+            Module::Manuscript => "手稿",
+            Module::Characters => "人物",
+            Module::World => "世界",
+            Module::Plot => "情节",
+            Module::Timeline => "时间",
+            Module::Knowledge => "知识",
+            Module::Ai => "AI",
+            Module::Workbench => "编辑",
+            Module::Professional => "专业",
+            Module::Settings => "设置",
+        }
+    }
     pub(crate) fn icon(&self) -> &'static [u8] {
         match self {
             Module::Dashboard => include_bytes!("../../assets/icons/layout-dashboard.svg"),
@@ -132,23 +148,6 @@ impl TabKind {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub(crate) enum ThemePref {
-    Auto,
-    Dark,
-    Light,
-}
-
-impl ThemePref {
-    /// Activity-bar theme toggle cycle: Auto -> Dark -> Light -> Auto.
-    pub(crate) fn next(self) -> ThemePref {
-        match self {
-            ThemePref::Auto => ThemePref::Dark,
-            ThemePref::Dark => ThemePref::Light,
-            ThemePref::Light => ThemePref::Auto,
-        }
-    }
-}
 
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum DragKind {
@@ -217,7 +216,6 @@ pub(crate) struct NovelStudio {
     pub(crate) projects: Vec<ProjectInfo>,
     pub(crate) project: Option<Project>,
     pub(crate) module: Module,
-    pub(crate) theme_pref: ThemePref,
     pub(crate) show_explorer: bool,
     pub(crate) show_inspector: bool,
     pub(crate) explorer_w: f32,
@@ -335,6 +333,7 @@ pub(crate) struct NovelStudio {
     pub(crate) compile_revision_mode: String,
     pub(crate) compile_ai_mode: String,
     pub(crate) compile_html_split: bool,
+    pub(crate) export_image_mode: String, // embed/compress/omit (v2)
     pub(crate) export_author: Entity<InputState>,
     pub(crate) export_preset_name: Entity<InputState>,
     pub(crate) export_filter_status: Entity<InputState>,
@@ -397,6 +396,35 @@ pub(crate) struct NovelStudio {
     pub(crate) last_body_len: usize,
     pub(crate) press_open: bool,
     pub(crate) studio_advanced: bool,
+    /// v1.3.0 fold overrides (layout.json `section_expanded`).
+    pub(crate) section_expanded: HashMap<String, bool>,
+    /// v2.0.0 converged appearance / density / view memory /
+    /// progressive hints / toasts / background job.
+    pub(crate) appearance: crate::v2::Appearance,
+    pub(crate) density: crate::v2::Density,
+    pub(crate) view_memory: crate::v2::ViewMemory,
+    pub(crate) dismissed_hints: std::collections::HashSet<String>,
+    pub(crate) exported_once: bool,
+    pub(crate) restructured_once: bool,
+    pub(crate) toasts: crate::v2::ToastQueue,
+    pub(crate) job: Option<crate::v2::JobState>,
+    pub(crate) job_rx: Option<std::sync::mpsc::Receiver<crate::v2::JobState>>,
+    pub(crate) job_cancel: Option<crate::export::CancelToken>,
+    pub(crate) check_rx: Option<std::sync::mpsc::Receiver<
+        (Vec<crate::checks::WorkIssue>, u128, bool)>>,
+    /// v2.1.0 automatic update reminder state (layout.json).
+    pub(crate) update_auto_check: bool,
+    pub(crate) update_url: String,
+    pub(crate) update_dismissed_version: String,
+    pub(crate) update_rx: Option<std::sync::mpsc::Receiver<
+        Result<store::UpdateCheck, String>>>,
+    /// True when the in-flight check was user-triggered
+    /// (failures surface); automatic checks stay silent.
+    pub(crate) update_manual: bool,
+    /// Newer version found this session (toast + status bar).
+    pub(crate) update_available: Option<store::UpdateCheck>,
+    pub(crate) freeform_drag: Option<crate::v2::CardDrag>,
+    pub(crate) graph_last_click: Option<(String, i64, f32, f32)>,
     pub(crate) last_frame: Option<std::time::Instant>,
     pub(crate) studio_msg: String,
     pub(crate) sup: SupplementUi,
@@ -773,11 +801,6 @@ impl NovelStudio {
             projects,
             project,
             module: Module::Dashboard,
-            theme_pref: match layout_cfg.theme.as_str() {
-                "dark" => ThemePref::Dark,
-                "light" => ThemePref::Light,
-                _ => ThemePref::Auto,
-            },
             show_explorer: layout_cfg.show_explorer,
             show_inspector: layout_cfg.show_inspector,
             explorer_w: layout_cfg.explorer_w.clamp(160.0, 420.0),
@@ -896,6 +919,7 @@ impl NovelStudio {
             compile_revision_mode: "final".to_string(),
             compile_ai_mode: "all".to_string(),
             compile_html_split: false,
+            export_image_mode: "embed".to_string(),
             export_author,
             export_preset_name,
             export_filter_status,
@@ -955,8 +979,39 @@ impl NovelStudio {
             latency_stats: crate::nocturne::LatencyStats::default(),
             last_key_ms: 0,
             last_body_len: 0,
-            press_open: false,
-            studio_advanced: false,
+            press_open: crate::presentation::is_open(
+                &layout_cfg.section_expanded, "press:open"),
+            studio_advanced: crate::presentation::is_open(
+                &layout_cfg.section_expanded, "studio:advanced"),
+            section_expanded: crate::presentation::sanitize(
+                &layout_cfg.section_expanded),
+            appearance: crate::v2::migrate_appearance(
+                &layout_cfg.appearance,
+                &layout_cfg.theme,
+                matches!(window.appearance(),
+                    WindowAppearance::Dark | WindowAppearance::VibrantDark),
+                layout_cfg.nocturne.enabled,
+                &layout_cfg.nocturne.theme,
+                layout_cfg.a11y.high_contrast,
+            ),
+            density: crate::v2::Density::from_id(&layout_cfg.density),
+            view_memory: layout_cfg.view_memory.clone(),
+            dismissed_hints: layout_cfg.dismissed_hints.iter().cloned().collect(),
+            exported_once: layout_cfg.exported_once,
+            restructured_once: layout_cfg.restructured_once,
+            toasts: crate::v2::ToastQueue::default(),
+            job: None,
+            job_rx: None,
+            job_cancel: None,
+            check_rx: None,
+            update_auto_check: layout_cfg.update_auto_check,
+            update_url: layout_cfg.update_url.clone(),
+            update_dismissed_version: layout_cfg.update_dismissed_version.clone(),
+            update_rx: None,
+            update_manual: false,
+            update_available: None,
+            freeform_drag: None,
+            graph_last_click: None,
             last_frame: None,
             studio_msg: String::new(),
             sup: SupplementUi::new(window, cx),
@@ -1098,41 +1153,178 @@ impl NovelStudio {
         let (repo, pwfile) = (layout_cfg.restic_repo.clone(), layout_cfg.restic_password_file.clone());
         this.restic_repo_input.update(cx, |s, cx| s.set_value(repo, window, cx));
         this.restic_pwfile_input.update(cx, |s, cx| s.set_value(pwfile, window, cx));
+        let upd_url = this.update_url.clone();
+        this.pro.update_url_input
+            .update(cx, |s, cx| s.set_value(upd_url, window, cx));
+        // v2.1.0: automatic update reminder — background GET on
+        // startup, never blocks, silent on any failure
+        // (including private-repo 404). See crate::update.
+        if this.update_auto_check {
+            this.start_update_check(false);
+        }
         this
     }
 
-    pub(crate) fn tokens(&self, window: &Window) -> Tokens {
-        let kind = match self.theme_pref {
-            ThemePref::Dark => ThemeKind::Dark,
-            ThemePref::Light => ThemeKind::Light,
-            ThemePref::Auto => match window.appearance() {
-                WindowAppearance::Dark | WindowAppearance::VibrantDark => ThemeKind::Dark,
-                _ => ThemeKind::Light,
-            },
-        };
+    /// Kick off a background update check (automatic on
+    /// startup or manual from Professional → 更新分发).
+    pub(crate) fn start_update_check(&mut self, manual: bool) {
+        if self.update_rx.is_some() {
+            if manual {
+                self.status_msg = "正在检查更新…".into();
+            }
+            return;
+        }
+        self.update_manual = manual;
+        self.update_rx = Some(crate::update::spawn_check(
+            doctor::VERSION.to_string(), self.update_url.clone()));
+        if manual {
+            self.status_msg = "正在检查更新…".into();
+        }
+    }
+
+    pub(crate) fn tokens(&self, _window: &Window) -> Tokens {
+        // v2.0.0: one default appearance + night + high contrast.
+        // The modern safety valve retired; migration happened at
+        // load (migrate_appearance), paper/lamp/sound preserved.
         if self.a11y.high_contrast {
-            Tokens::high_contrast(kind)
-        } else if self.nocturne.enabled {
-            Tokens::desk(self.nocturne.theme_kind())
+            Tokens::appearance(crate::v2::Appearance::HighContrast)
         } else {
-            Tokens::of(kind) // safety valve: exact v1.0 appearance
+            Tokens::appearance(self.appearance)
         }
     }
 
     pub(crate) fn sync_component_theme(&self, window: &mut Window, cx: &mut App) {
-        let mode = match self.theme_pref {
-            ThemePref::Dark => ThemeMode::Dark,
-            ThemePref::Light => ThemeMode::Light,
-            ThemePref::Auto => match window.appearance() {
-                WindowAppearance::Dark | WindowAppearance::VibrantDark => ThemeMode::Dark,
-                _ => ThemeMode::Light,
-            },
+        let mode = match self.appearance {
+            crate::v2::Appearance::DayStudy => ThemeMode::Light,
+            _ => ThemeMode::Dark,
         };
         Theme::change(mode, Some(window), cx);
         self.persist_layout();
     }
 
+    /// v2.0.0: pick an appearance preset (paper/lamp/sound
+    /// bundle follows; sliders in Studio advanced stay editable).
+    pub(crate) fn set_appearance(&mut self, a: crate::v2::Appearance) {
+        self.appearance = a;
+        self.a11y.high_contrast = a == crate::v2::Appearance::HighContrast;
+        self.nocturne.enabled = true;
+        let (paper, lamp, preset) = a.bundle();
+        self.nocturne.paper = paper.into();
+        self.nocturne.sound_preset = preset.into();
+        self.nocturne.lamp_focus = lamp == "focus";
+        self.nocturne.lamp_carriage = lamp == "focus";
+        self.nocturne.lamp_desk = lamp == "desk";
+        self.nocturne.lamp_window = lamp == "window";
+        self.nocturne.theme = match a {
+            crate::v2::Appearance::NightStudy => "midnight-study".into(),
+            _ => "paper-ink".into(),
+        };
+        self.status_msg = format!("外观：{}（纸/灯/音预设已跟随，高级参数可再调）", a.label());
+        self.persist_layout();
+    }
+
+    /// v2.0.0 unified feedback: ceremony outcomes go through
+    /// the toast queue and the status line, same language.
+    pub(crate) fn push_toast(&mut self, message: impl Into<String>) {
+        let message = message.into();
+        let kind = crate::v2::classify_feedback(&message);
+        self.toasts.push(kind, message.clone(), store::now_secs_pub());
+        self.status_msg = message;
+    }
+
+    /// v2.0.0 background job polling (checks/compile run on a
+    /// worker thread; render drains progress without blocking).
+    pub(crate) fn poll_job(&mut self) {
+        // v2.1.0 update-check result: automatic failures are
+        // swallowed (no toast, no status change); a newer
+        // version toasts once and pins a status-bar entry.
+        if let Some(rx) = &self.update_rx {
+            if let Ok(result) = rx.try_recv() {
+                self.update_rx = None;
+                let manual = self.update_manual;
+                self.update_manual = false;
+                match result {
+                    Ok(check) => {
+                        if crate::update::should_remind(
+                            &check, &self.update_dismissed_version) {
+                            let line = format!(
+                                "发现新版本 {}（当前 {}）· 状态栏点「打开下载页」查看，下载后请核对 SHA256",
+                                check.latest, check.current);
+                            self.pro.update_result = format!(
+                                "{}\n变更说明：{}\n下载：{}",
+                                check.guidance, check.notes, check.url);
+                            self.update_available = Some(check);
+                            self.push_toast(line);
+                        } else if manual {
+                            self.pro.update_result = check.guidance.clone();
+                            self.push_toast(check.guidance);
+                        }
+                    }
+                    Err(e) => {
+                        if manual {
+                            let line = format!(
+                                "检查更新失败：{e}。私有仓库未认证访问会返回 404，可在下方改更新源或等发布 Release 后再查。");
+                            self.pro.update_result = line.clone();
+                            self.push_toast(line);
+                        }
+                        // automatic: silent by design
+                    }
+                }
+            }
+        }
+        if let Some(rx) = &self.check_rx {
+            if let Ok((issues, ms, cancelled)) = rx.try_recv() {
+                self.check_rx = None;
+                self.wb.check_running = false;
+                self.wb.check_progress = format!(
+                    "检查完成 · {} 条 · {}ms{}",
+                    issues.len(), ms,
+                    if cancelled { "（已取消，部分结果）" } else { "" });
+                self.wb.check_issues = issues;
+                self.wb.check_selected.clear();
+                self.wb.check_detail = None;
+                let line = self.wb.check_progress.clone();
+                self.push_toast(line);
+            }
+        }
+        if let Some(rx) = &self.job_rx {
+            let mut latest = None;
+            while let Ok(state) = rx.try_recv() {
+                latest = Some(state);
+            }
+            if let Some(state) = latest {
+                let finished = !state.is_active();
+                if finished {
+                    let line = state.status_line();
+                    self.job = Some(state);
+                    self.job_rx = None;
+                    self.job_cancel = None;
+                    self.push_toast(line);
+                } else {
+                    self.job = Some(state);
+                }
+            }
+        }
+    }
+
     pub(crate) fn select_first_scene(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // v2.0.0: restore the remembered scene when it still exists.
+        let remembered = if self.view_memory.selected_scene.is_empty() {
+            None
+        } else {
+            self.project.as_ref().and_then(|p| {
+                let (cid, sid) = (
+                    self.view_memory.selected_chapter.clone(),
+                    self.view_memory.selected_scene.clone(),
+                );
+                p.scenes(&cid).into_iter().find(|s| s.id == sid)
+                    .map(|sc| (cid, sid, sc.title.clone()))
+            })
+        };
+        if let Some((chapter_id, scene_id, title)) = remembered {
+            self.open_scene(chapter_id, scene_id, title, window, cx);
+            return;
+        }
         let first = self.project.as_ref().and_then(|p| {
             p.chapters().first().and_then(|ch| {
                 p.scenes(&ch.id)
@@ -1156,6 +1348,10 @@ impl NovelStudio {
         self.flush_pending(); // never carry unsaved edits across scenes
         self.sel_chapter = Some(chapter_id.clone());
         self.sel_scene = Some(scene_id.clone());
+        // v2.0.0 view memory: selection survives view switches
+        // and restarts (layout.json only).
+        self.view_memory.remember_selection(&chapter_id, &scene_id);
+        self.persist_layout();
         let (zh, en, pov, location, conflict) = match &self.project {
             Some(p) => {
                 let sc = p.scenes(&chapter_id).into_iter().find(|s| s.id == scene_id);
@@ -1701,11 +1897,16 @@ impl NovelStudio {
         // not edit in this method (v0.8.1 focus/split/backup) are
         // preserved, then override the shell fields.
         let mut cfg = LayoutConfig::load(&self.root);
-        cfg.theme = match self.theme_pref {
-            ThemePref::Auto => "auto".into(),
-            ThemePref::Dark => "dark".into(),
-            ThemePref::Light => "light".into(),
-        };
+        cfg.theme = self.appearance.legacy_theme().into();
+        cfg.appearance = self.appearance.id().into();
+        cfg.density = self.density.id().into();
+        cfg.view_memory = self.view_memory.clone();
+        cfg.dismissed_hints = self.dismissed_hints.iter().cloned().collect();
+        cfg.exported_once = self.exported_once;
+        cfg.update_auto_check = self.update_auto_check;
+        cfg.update_url = self.update_url.clone();
+        cfg.update_dismissed_version = self.update_dismissed_version.clone();
+        cfg.restructured_once = self.restructured_once;
         cfg.show_explorer = self.show_explorer;
         cfg.show_inspector = self.show_inspector;
         cfg.explorer_w = self.explorer_w;
@@ -1734,6 +1935,12 @@ impl NovelStudio {
         cfg.backup_reminder_days = self.writing.backup_reminder_days;
         cfg.a11y = self.a11y.clone();
         cfg.nocturne = self.nocturne.clone().clamped();
+        // v1.3.0 fold state (layout.json only, never project DB);
+        // keep the two legacy bools in sync with the registry.
+        let mut folds = crate::presentation::sanitize(&self.section_expanded);
+        folds.insert("press:open".into(), self.press_open);
+        folds.insert("studio:advanced".into(), self.studio_advanced);
+        cfg.section_expanded = folds;
         // v1.2.0 manual graph positions (layout.json only)
         cfg.graph_positions = [
             ("characters", &self.char_gv), ("world", &self.world_gv),
@@ -1744,6 +1951,35 @@ impl NovelStudio {
                 .map(|(id, (x, y))| (id.clone(), [*x, *y])).collect()))
             .collect();
         let _ = cfg.save(&self.root);
+    }
+
+    /// v1.3.0: is a registered page section expanded?
+    pub(crate) fn section_open(&self, key: &str) -> bool {
+        match key {
+            "press:open" => self.press_open,
+            "studio:advanced" => self.studio_advanced,
+            _ => crate::presentation::is_open(&self.section_expanded, key),
+        }
+    }
+
+    /// Toggle a foldable section and remember the choice.
+    pub(crate) fn toggle_section(&mut self, key: &str) {
+        match key {
+            "press:open" => self.press_open = !self.press_open,
+            "studio:advanced" => self.studio_advanced = !self.studio_advanced,
+            _ => { crate::presentation::toggle(&mut self.section_expanded, key); }
+        }
+        self.persist_layout();
+    }
+
+    /// Force a section open (command palette / active reveal).
+    pub(crate) fn open_section(&mut self, key: &str) {
+        match key {
+            "press:open" => self.press_open = true,
+            "studio:advanced" => self.studio_advanced = true,
+            _ => crate::presentation::open(&mut self.section_expanded, key),
+        }
+        self.persist_layout();
     }
 
     /// Workspace presets (UI_SPEC 2.2): Writing = manuscript + explorer,
@@ -1816,26 +2052,18 @@ impl NovelStudio {
         }
     }
 
-    pub(crate) fn empty_project(&self, t: &Tokens) -> Div {
+    pub(crate) fn empty_project(&self, t: &Tokens, cx: &mut Context<Self>) -> Div {
         div()
             .flex_1()
             .flex()
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(space::S3))
-            .child(
-                div()
-                    .text_size(px(text_size::XL))
-                    .text_color(t.text_primary)
-                    .child("还没有项目"),
-            )
-            .child(
-                div()
-                    .text_size(px(text_size::BASE))
-                    .text_color(t.text_secondary)
-                    .child("在 Dashboard 创建第一个小说项目，所有数据保存在本地。"),
-            )
+            .child(empty_state(t, cx, "no-project", |this, _, _| {
+                this.module = Module::Dashboard;
+                this.show_explorer = true;
+                this.status_msg = "在左侧填项目名，点「新建项目」即可开始".into();
+            }))
     }
 }
 
@@ -1855,6 +2083,12 @@ impl Render for NovelStudio {
             }
         }
         self.last_frame = Some(now);
+        // v2.0.0: whole-UI font scale + density + background jobs.
+        crate::theme::set_ui_scale(self.a11y.ui_scale);
+        crate::theme::set_density(self.density);
+        window.set_rem_size(px(16.0 * self.a11y.ui_scale.clamp(0.8, 2.0)));
+        self.poll_job();
+        self.toasts.prune(store::now_secs_pub());
         let t = self.tokens(window);
         let width = window.viewport_size().width.as_f32();
         // Responsive rules (UI_SPEC 7): inspector collapses below 1100,
@@ -1885,15 +2119,19 @@ impl Render for NovelStudio {
                 .child(
                     div().flex().items_center().gap(px(space::S3))
                         .px(px(space::S4)).py(px(space::S2))
-                        .child(div().flex_1().text_size(px(text_size::XS)).text_color(t.text_muted)
+                        .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                             .child(format!("专注模式 Focus — Esc 或 {} 退出", self.binding_for("focus"))))
                         .child(btn(&t, "exit-focus", "退出专注", false).on_click(cx.listener(
                             |this, _, _, cx| { this.focus_mode = false; cx.notify(); },
                         ))),
                 )
-                .child(div().px(px(space::S4)).child(self.focus_settings_bar(&t, cx)))
-                .child(div().px(px(space::S4)).text_size(px(text_size::XS))
-                    .text_color(t.text_muted).child(self.breadcrumb_text()))
+                // v1.3.0 Focus: paper + current line only; the
+                // settings bar is folded until asked for.
+                .child(div().px(px(space::S4)).child(fold_header(&t, cx,
+                    "focus:settings", self.section_open("focus:settings"), None)))
+                .when(self.section_open("focus:settings"), |d| {
+                    d.child(div().px(px(space::S4)).child(self.focus_settings_bar(&t, cx)))
+                })
                 .child(if self.writing.focus_show_ref && self.split_mode {
                     div().flex_1().flex().gap(px(space::S3)).px(px(space::S3))
                         .child(div().flex_1().child(self.view_manuscript(&t, cx)))
@@ -1964,6 +2202,7 @@ impl Render for NovelStudio {
             .flex_col()
             .bg(t.bg_app)
             .text_color(t.text_primary)
+            .text_size(px(crate::theme::scaled_text(text_size::BASE)))
             .font_family(font::UI_CJK)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
@@ -2002,6 +2241,31 @@ impl Render for NovelStudio {
                 } else if pressed == this.binding_for("help") {
                     this.help_open = !this.help_open;
                     cx.notify();
+                } else if !this.palette_open && !this.help_open
+                    && matches!(this.module,
+                        Module::Characters | Module::World | Module::Plot)
+                    && (ks.key == "tab"
+                        || (ks.modifiers.alt
+                            && matches!(ks.key.as_str(),
+                                "left" | "right" | "up" | "down")))
+                {
+                    // v2.0.0 graph keyboard (Tab cycle, Alt+arrows
+                    // nudge). Plain arrows/IME keys untouched.
+                    let (which, ids): (&str, Vec<String>) = match this.module {
+                        Module::Characters => ("characters", this.project.as_ref()
+                            .map(|p| p.characters().into_iter().map(|c| c.id).collect())
+                            .unwrap_or_default()),
+                        Module::World => ("world", this.project.as_ref()
+                            .map(|p| p.world_entries().into_iter().map(|e| e.id).collect())
+                            .unwrap_or_default()),
+                        _ => ("plot", this.project.as_ref()
+                            .map(|p| p.all_scenes().into_iter().map(|s| s.id).collect())
+                            .unwrap_or_default()),
+                    };
+                    if this.graph_keyboard(which, &ids, &ks.key,
+                                           ks.modifiers.shift, ks.modifiers.alt) {
+                        cx.notify();
+                    }
                 } else if ks.modifiers.alt && ks.key == "left" {
                     this.nav_back(window, cx);
                 } else if ks.modifiers.alt && ks.key == "right" {
@@ -2052,6 +2316,22 @@ impl Render for NovelStudio {
                                            event.position.y.as_f32()) {
                     cx.notify();
                 }
+                if let Some(drag) = &mut this.freeform_drag {
+                    let pos = drag.update((event.position.x.as_f32(),
+                                           event.position.y.as_f32()));
+                    let id = drag.id.clone();
+                    if let Some(layout) = this.writing.freeform.as_mut() {
+                        layout.set_pos(&id, pos.0, pos.1);
+                    }
+                    cx.notify();
+                }
+                if let Some((lx, ly)) = this.sup.beat_pan_last {
+                    let (x, y) = (event.position.x.as_f32(),
+                                  event.position.y.as_f32());
+                    this.sup.beat_viewport.pan_by(x - lx, y - ly);
+                    this.sup.beat_pan_last = Some((x, y));
+                    cx.notify();
+                }
                 if let Some(kind) = this.dragging {
                     let x = event.position.x.as_f32();
                     let w = window.viewport_size().width.as_f32();
@@ -2077,6 +2357,12 @@ impl Render for NovelStudio {
                         cx.notify();
                     }
                     this.graph_pan_end();
+                    if this.freeform_drag.take().is_some_and(|d| d.moved) {
+                        this.status_msg =
+                            "卡片已移动（暂存，点「提交布局」才写回顺序）".into();
+                        cx.notify();
+                    }
+                    this.sup.beat_pan_last = None;
                     if this.dragging.take().is_some() {
                         this.persist_layout();
                         cx.notify();
@@ -2085,6 +2371,7 @@ impl Render for NovelStudio {
             )
             .child(main_row)
             .child(self.status_bar(&t, cx))
+            .child(self.toast_overlay(&t, cx))
             .child(self.palette_overlay(&t, cx))
             .child(self.help_overlay(&t, cx))
             .child(self.lock_overlay(&t, cx))

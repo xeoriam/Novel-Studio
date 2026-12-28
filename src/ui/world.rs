@@ -14,7 +14,7 @@ impl NovelStudio {
             .gap(px(space::S4))
             .child(
                 div().flex().items_center().gap(px(space::S3))
-                    .child(div().flex_1().text_size(px(text_size::LG))
+                    .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::LG)))
                         .text_color(t.text_primary).child("World 世界观"))
                     .child(btn(t, "world-view-detail", "详情 Detail", !self.world_graph)
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -24,16 +24,18 @@ impl NovelStudio {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.world_graph = true; cx.notify();
                         }))),
-            );
+            )
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted)
+                .child("分类树在左侧；选中条目后在此编辑，状态 Draft / Confirmed / Deprecated / Conflicted。"));
         if self.world_graph {
             page = page.child(self.world_graph_view(t, cx));
         }
         if self.sel_world.is_none() {
             return page.child(
                 div()
-                    .text_size(px(text_size::BASE))
+                    .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                     .text_color(t.text_muted)
-                    .child("在左侧分类树选择一个设定条目，或新建设定。状态：Draft 待确认 / Confirmed 已确认 / Deprecated 已废弃 / Conflicted 有冲突。"),
+                    .child("在左侧分类树选择一个设定条目，或新建设定。"),
             );
         }
         let status = self
@@ -46,7 +48,7 @@ impl NovelStudio {
             })
             .map(|e| e.status)
             .unwrap_or_else(|| "Draft".into());
-        page.child(
+        page = page.child(
             card(t)
                 .child(section_title(t, "设定详情（自动保存）"))
                 .child(
@@ -130,7 +132,13 @@ impl NovelStudio {
                         },
                     )),
                 ),
-        ).child(self.entity_panel(t, cx))
+        );
+        page = page.child(fold_header(t, cx, "world:entity",
+            self.section_open("world:entity"), None));
+        if self.section_open("world:entity") {
+            page = page.child(self.entity_panel(t, cx));
+        }
+        page
     }
 
     /// Worldbuilding relation graph (v0.5.0; v0.7.0 zoom/pan/
@@ -237,7 +245,7 @@ impl NovelStudio {
                         .px(px(4.0)).py(px(1.0)).rounded(px(8.0))
                         .bg(t.bg_panel).border_1().border_color(t.border)
                         .when(dim, |d| d.opacity(0.35))
-                        .text_size(px(text_size::XS)).text_color(t.text_secondary)
+                        .text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_secondary)
                         .child(e.label.clone()),
                 );
             }
@@ -264,7 +272,7 @@ impl NovelStudio {
             } else {
                 n.group.clone()
             };
-            let tip = format!("{}（{}）— 拖动移动，单击打开详情", n.label, sub);
+            let tip = format!("{}（{}）— 拖动移动，双击打开详情", n.label, sub);
             graph = graph.child(
                 div().id(SharedString::from(format!("wgraph-node-{}", n.id)))
                     .absolute().left(px(x - w / 2.0)).top(px(y - 24.0 * prep.zoom))
@@ -290,11 +298,17 @@ impl NovelStudio {
                             }
                             cx.notify();
                         }))
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                         if aggregate {
                             this.graph_state_mut("world").toggle_collapsed(&group);
-                        } else if !this.graph_click_suppressed("world", &node_id) {
+                        } else if this.graph_click_suppressed("world", &node_id) {
+                            // drag tail: swallow
+                        } else if event.click_count() >= 2 {
                             this.open_world(node_id.clone(), window, cx);
+                        } else {
+                            this.graph_state_mut("world").selected =
+                                Some(node_id.clone());
+                            this.status_msg = "已选中节点，双击打开详情".into();
                         }
                         cx.notify();
                     }))
@@ -312,12 +326,12 @@ impl NovelStudio {
         let derived = links.len() - stored;
         col = col.child(
             card(t)
-                .child(section_title(t, "世界观关系图谱 World Graph（拖节点移动并保存 · 单击打开详情 · 聚合节点点击展开）"))
+                .child(section_title(t, "世界观关系图谱 World Graph（拖节点移动并保存 · 双击打开详情 · 聚合节点点击展开）"))
                 .child(self.graph_toolbar(
                     t, cx, "world", &self.world_graph_search,
                     "按分类筛选", &filter_keys, "按分类折叠", &group_keys, hit_count))
                 .child(graph)
-                .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                     .child(format!(
                         "共 {} 个设定 · 当前 {} 个节点（视口内渲染 {}）· {stored} 条结构化关联（粗线）· {derived} 条正文提及推导（细线）",
                         prep.total, prep.nodes.len(), prep.rendered))),
@@ -333,7 +347,7 @@ impl NovelStudio {
             let lid = l.id.clone();
             mgr = mgr.child(
                 div().flex().items_center().gap(px(space::S2))
-                    .child(div().flex_1().text_size(px(text_size::SM)).text_color(t.text_secondary)
+                    .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                         .child(format!("{} —{}→ {}{}", title_of(&l.from_id), l.kind,
                             title_of(&l.to_id),
                             if l.description.is_empty() { String::new() }

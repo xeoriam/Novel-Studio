@@ -25,11 +25,11 @@ impl NovelStudio {
                     .child(
                         div()
                             .flex_1()
-                            .text_size(px(text_size::LG))
+                            .text_size(px(crate::theme::scaled_text(text_size::LG)))
                             .text_color(t.text_primary)
                             .child(if corkboard_view { "Plot Corkboard 软木板" } else if outliner_view { "Plot Outliner 表格" } else if deps_view { "Plot 情节依赖图 Dependencies" } else if outline { "Plot 情节大纲 Outline" } else { "Plot 情节看板 Board" }),
                     )
-                    .child(btn(t, "plot-view-board", "看板 Board", !outline && !deps_view).on_click(
+                    .child(btn(t, "plot-view-board", "看板 Board", !outline && !deps_view && !outliner_view && !corkboard_view).on_click(
                         cx.listener(|this, _, _, cx| {
                             this.plot_outline = false;
                             this.plot_deps = false;
@@ -47,6 +47,17 @@ impl NovelStudio {
                             cx.notify();
                         }),
                     ))
+                    .child(btn(t, "plot-view-corkboard", "Corkboard 软木板", corkboard_view)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.writing.plot_corkboard = true;
+                            cx.notify();
+                        }))),
+            )
+            .child(fold_header(t, cx, "plot:more-views",
+                self.section_open("plot:more-views") || deps_view || outliner_view,
+                (deps_view || outliner_view).then(|| "当前视图在此区".to_string())))
+            .when(self.section_open("plot:more-views") || deps_view || outliner_view, |d| d
+                .child(div().flex().flex_wrap().gap(px(space::S2))
                     .child(btn(t, "plot-view-deps", "依赖图 Dependencies", deps_view).on_click(
                         cx.listener(|this, _, _, cx| {
                             this.plot_deps = true;
@@ -61,14 +72,7 @@ impl NovelStudio {
                             this.writing.plot_corkboard = false;
                             cx.notify();
                         }),
-                    )),
-            )
-            .child(div().flex().gap(px(space::S2))
-                .child(btn(t, "plot-view-corkboard", "Corkboard 软木板", corkboard_view)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.writing.plot_corkboard = true;
-                        cx.notify();
-                    })))
+                    ))
                 .child(btn(t, "plot-scrivenings", "连续编辑当前章", false)
                     .on_click(cx.listener(|this, _, window, cx| {
                         let chapter = this.sel_chapter.clone()
@@ -76,10 +80,10 @@ impl NovelStudio {
                                 .and_then(|p| p.chapters().first().map(|c| c.id.clone())))
                             .unwrap_or_default();
                         this.open_scrivenings(Vec::new(), &chapter, window, cx);
-                    }))))
+                    })))))
             .child(
                 div()
-                    .text_size(px(text_size::SM))
+                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_muted)
                     .child(if corkboard_view {
                         "Corkboard：每场景一张索引卡（标题/摘要/字数/状态/标签/POV）；网格拖拽改序同步正文/大纲/导出且可撤销，自由摆放提交后才写回。"
@@ -120,20 +124,20 @@ impl NovelStudio {
                             .child(div().text_color(t.accent).child("▾"))
                             .child(
                                 div()
-                                    .text_size(px(text_size::BASE))
+                                    .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                                     .text_color(t.text_primary)
                                     .child(format!("第{}章 {}", ci + 1, ch.title)),
                             )
                             .child(
                                 div()
-                                    .text_size(px(text_size::XS))
+                                    .text_size(px(crate::theme::scaled_text(text_size::XS)))
                                     .text_color(t.text_muted)
                                     .child(format!("{} 场景 · {} 字 · {}", scenes.len(), ch_words, ch.status)),
                             ),
                     );
                     if scenes.is_empty() {
                         tree = tree.child(
-                            div().pl(px(28.0)).text_size(px(text_size::SM))
+                            div().pl(px(28.0)).text_size(px(crate::theme::scaled_text(text_size::SM)))
                                 .text_color(t.text_muted).child("（暂无场景）"),
                         );
                     }
@@ -164,17 +168,17 @@ impl NovelStudio {
                                     cx.notify();
                                 }))
                                 .child(div().text_color(t.text_muted)
-                                    .text_size(px(text_size::SM))
+                                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                                     .child(format!("{}.{}", ci + 1, si + 1)))
                                 .child(
                                     div().w(px(160.0))
-                                        .text_size(px(text_size::BASE))
+                                        .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                                         .text_color(t.text_primary)
                                         .child(sc.title.clone()),
                                 )
                                 .child(
                                     div().flex_1()
-                                        .text_size(px(text_size::SM))
+                                        .text_size(px(crate::theme::scaled_text(text_size::SM)))
                                         .text_color(t.text_secondary)
                                         .child(format!(
                                             "POV {} · 地点 {} · 冲突 {}",
@@ -184,7 +188,7 @@ impl NovelStudio {
                                         )),
                                 )
                                 .child(
-                                    div().text_size(px(text_size::XS))
+                                    div().text_size(px(crate::theme::scaled_text(text_size::XS)))
                                         .text_color(t.text_muted)
                                         .child(format!("{} · {} 字", sc.status, words)),
                                 ),
@@ -280,7 +284,7 @@ impl NovelStudio {
                                         .items_center()
                                         .child(
                                             div().flex_1()
-                                                .text_size(px(text_size::BASE))
+                                                .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                                                 .text_color(t.text_primary)
                                                 .child(sc.title.clone()),
                                         )
@@ -317,7 +321,7 @@ impl NovelStudio {
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(text_size::XS))
+                                        .text_size(px(crate::theme::scaled_text(text_size::XS)))
                                         .text_color(t.text_muted)
                                         .child(format!(
                                             "POV {} · 地点 {} · {}",
@@ -328,7 +332,7 @@ impl NovelStudio {
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(text_size::SM))
+                                        .text_size(px(crate::theme::scaled_text(text_size::SM)))
                                         .text_color(t.text_secondary)
                                         .child(if sc.conflict.is_empty() {
                                             "核心冲突：（未填写，在 Manuscript Inspector 填写）".to_string()
@@ -349,8 +353,16 @@ impl NovelStudio {
                 }
             }
         }
-        page = page.child(self.beat_panel(t, cx));
-        page = page.child(self.structure_panel(t, cx));
+        page = page.child(fold_header(t, cx, "plot:beat",
+            self.section_open("plot:beat"), None));
+        if self.section_open("plot:beat") {
+            page = page.child(self.beat_panel(t, cx));
+        }
+        page = page.child(fold_header(t, cx, "plot:structure",
+            self.section_open("plot:structure"), None));
+        if self.section_open("plot:structure") {
+            page = page.child(self.structure_panel(t, cx));
+        }
         page
     }
 
@@ -476,15 +488,19 @@ impl NovelStudio {
                             }
                             cx.notify();
                         }))
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                         if aggregate {
                             this.graph_state_mut("plot").toggle_collapsed(&group);
                         } else if this.graph_click_suppressed("plot", &node_id) {
                             // drag tail: do not jump to the scene
-                        } else {
+                        } else if event.click_count() >= 2 {
                             this.module = Module::Manuscript;
                             this.open_scene(cid.clone(), node_id.clone(),
                                             title.clone(), window, cx);
+                        } else {
+                            this.graph_state_mut("plot").selected =
+                                Some(node_id.clone());
+                            this.status_msg = "已选中场景节点，双击进正文".into();
                         }
                         cx.notify();
                     }))
@@ -495,17 +511,17 @@ impl NovelStudio {
             .map(|m| crate::checks::dep_issue_to_check(m)).collect();
         let issues = p.visible_issues(raw_issues);
         let mut panel = card(t)
-            .child(section_title(t, "情节依赖图 Dependency Graph（箭头：前置 → 后置，点击节点跳转，聚合节点点击展开）"))
+            .child(section_title(t, "情节依赖图 Dependency Graph（箭头：前置 → 后置，双击节点跳转，聚合节点点击展开）"))
             .child(self.graph_toolbar(
                 t, cx, "plot", &self.plot_graph_search,
                 "按场景状态筛选", &filter_keys, "按章节折叠", &group_keys, hit_count))
             .child(graph)
-            .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                 .child(format!(
                     "共 {} 个场景 · 当前 {} 个节点（视口内渲染 {}）· {} 条依赖",
                     prep.total, prep.nodes.len(), prep.rendered, deps.len())));
         if issues.is_empty() {
-            panel = panel.child(div().text_size(px(text_size::SM)).text_color(t.green)
+            panel = panel.child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.green)
                 .child("未发现依赖成环或顺序矛盾（已忽略的不再报告）。"));
         } else {
             for (i, issue) in issues.iter().enumerate() {
@@ -518,7 +534,7 @@ impl NovelStudio {
             .map(|s| s.title.clone()).unwrap_or_else(|| "（已删除）".into());
         let mut mgr = card(t).child(section_title(t, "依赖管理（结构化存储 scene_deps）"));
         if deps.is_empty() {
-            mgr = mgr.child(div().text_size(px(text_size::SM)).text_color(t.text_muted)
+            mgr = mgr.child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted)
                 .child("暂无依赖：在下方选择前置与后置场景添加，如「第一封信」前置于「旧档案」。"));
         }
         let dep_page = self.list_pages.get("scene-deps").copied().unwrap_or(0);
@@ -527,7 +543,7 @@ impl NovelStudio {
             let did = d.id.clone();
             mgr = mgr.child(
                 div().flex().items_center().gap(px(space::S2))
-                    .child(div().flex_1().text_size(px(text_size::SM)).text_color(t.text_secondary)
+                    .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                         .child(format!("{} —{}→ {}{}", title_of(&d.from_scene), d.kind,
                             title_of(&d.to_scene),
                             if d.description.is_empty() { String::new() }

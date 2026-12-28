@@ -74,7 +74,7 @@ impl NovelStudio {
         let mut bar = div().flex().flex_col().gap(px(space::S1))
             .p(px(space::S2)).rounded(px(radius::MD))
             .bg(t.bg_card).border_1().border_color(t.border)
-            .child(div().text_size(px(text_size::SM)).text_color(t.text_primary)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_primary)
                 .child(format!("已选 {} 项 · 批量修改（留空不改）", entries.len())))
             .child(div().flex().gap(px(space::S1)).flex_wrap()
                 .child(div().w(px(110.0)).child(Input::new(&self.batch_status)))
@@ -219,7 +219,7 @@ impl NovelStudio {
                 .child(div().flex().gap(px(space::S1))
                     .child(div().flex_1().child(Input::new(&self.meta_target_words)))
                     .child(div().flex_1().child(Input::new(&self.meta_completion))))
-                .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                     .child(format!("本场景 {words} 字 · 完成度 {completion}%")))
                 .child(field_label(t, "出场人物（逗号分隔，正文提及自动补充）"))
                 .child(Input::new(&self.meta_characters))
@@ -279,7 +279,7 @@ impl NovelStudio {
         col = col.child(div().h(px(1.0)).bg(t.border))
             .child(section_title(t, "自定义字段 Custom Fields"));
         if defs.is_empty() {
-            col = col.child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+            col = col.child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                 .child("暂无适用于当前类型的字段，在下方新建（文本/数字/日期/下拉/多选）。"));
         } else {
             let sel = self.custom_field_sel.clone()
@@ -308,7 +308,7 @@ impl NovelStudio {
                         }
                         cx.notify();
                     })))
-                .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                     .child(format!("当前值：{}", if value.is_empty() { "（未设置）" } else { &value })))
                 .child(div().flex().gap(px(space::S1))
                     .child(div().flex_1().child(Input::new(&self.custom_field_value)))
@@ -605,7 +605,7 @@ impl NovelStudio {
             })
             .child(div()
                 .id(SharedString::from(format!("binder-check-{}-{}", entry.kind, entry.id)))
-                .text_size(px(text_size::SM))
+                .text_size(px(crate::theme::scaled_text(text_size::SM)))
                 .text_color(if selected { t.accent } else { t.text_muted })
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
@@ -614,14 +614,14 @@ impl NovelStudio {
                     cx.notify();
                 }))
                 .child(if selected { "☑" } else { "☐" }))
-            .child(div().text_size(px(text_size::SM)).text_color(t.text_muted)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted)
                 .child(entry.icon.clone()))
             .child(div().w(px(9.0)).h(px(9.0)).rounded(px(5.0))
                 .bg(parse_label_color(&entry.label_color, t.border)))
-            .child(div().flex_1().text_size(px(text_size::SM))
+            .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                 .text_color(if active { t.accent } else { t.text_primary })
                 .child(entry.title.clone()))
-            .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                 .child(meta_text))
             .child(div()
                 .id(SharedString::from(format!("binder-up-{}-{}", entry.kind, entry.id)))
@@ -727,10 +727,10 @@ impl NovelStudio {
                     cx.notify();
                 }))
                 .child(if collapsed { "▸" } else { "▾" }))
-            .child(div().text_size(px(text_size::SM)).text_color(t.amber).child("▣"))
-            .child(div().flex_1().text_size(px(text_size::SM)).text_color(t.text_primary)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.amber).child("▣"))
+            .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_primary)
                 .child(folder.title.clone()))
-            .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                 .child(format!("{child_count}项")))
     }
 
@@ -742,7 +742,7 @@ impl NovelStudio {
             return list.child(div().text_color(t.text_muted).child("无项目"));
         };
         if p.is_read_only() {
-            list = list.child(div().text_size(px(text_size::XS)).text_color(t.amber)
+            list = list.child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.amber)
                 .child("只读打开：Binder/Collections/元数据编辑将被拒绝并提示。"));
         }
         // Folder toolbar
@@ -756,7 +756,7 @@ impl NovelStudio {
         };
         list = list
             .child(section_title(t, "Binder 活页夹"))
-            .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                 .child(format!("{folder_hint}；拖拽排序/归类，Ctrl/Shift 点选多选，↑/↓ 兜底。")))
             .child(Input::new(&self.binder_folder_name))
             .child(div().flex().gap(px(space::S1)).flex_wrap()
@@ -930,9 +930,9 @@ impl NovelStudio {
                             }
                         }))
                         .child(if collapsed { "▸" } else { "▾" }))
-                    .child(div().flex_1().text_size(px(text_size::SM))
+                    .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_primary).child(group_label))
-                    .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                         .child(format!("{}项", group_entries.len()))),
             );
             if collapsed {
@@ -946,7 +946,12 @@ impl NovelStudio {
         }
         *self.binder_visible.borrow_mut() = visible_keys;
 
-        list.child(self.collections_panel(t, cx))
+        list = list.child(fold_header(t, cx, "explorer:collections",
+            self.section_open("explorer:collections"), None));
+        if self.section_open("explorer:collections") {
+            list = list.child(self.collections_panel(t, cx));
+        }
+        list
     }
 
     /// Flatten one Binder group into rows (folders nested; scenes
@@ -1043,7 +1048,7 @@ impl NovelStudio {
         let collections = p.collections();
         panel = panel.child(div().h(px(1.0)).bg(t.border))
             .child(section_title(t, "Collections 集合"))
-            .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                 .child("手动集合不移动原文；智能集合按条件实时求值。集合可设为导出范围（导出面板）。"))
             .child(Input::new(&self.collection_name))
             .child(div().flex().gap(px(space::S1)).flex_wrap()
@@ -1120,9 +1125,9 @@ impl NovelStudio {
                     }))
                     .child(div().text_color(t.accent)
                         .child(if collection.kind == "smart" { "◈" } else { "◇" }))
-                    .child(div().flex_1().text_size(px(text_size::SM))
+                    .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_primary).child(collection.name.clone()))
-                    .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                         .child(format!("{} · {count}项",
                             if collection.kind == "smart" { "智能" } else { "手动" }))),
             );
@@ -1184,7 +1189,7 @@ impl NovelStudio {
             let op_label = SMART_OPS.iter().find(|(k, _)| *k == cond.op)
                 .map(|(_, l)| *l).unwrap_or(&cond.op);
             panel = panel.child(div().flex().items_center().gap(px(space::S1))
-                .child(div().flex_1().text_size(px(text_size::XS))
+                .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::XS)))
                     .text_color(t.text_secondary)
                     .child(format!("{}. {cond_field_label} {op_label} {}", i + 1, cond.value)))
                 .child(div()
@@ -1276,9 +1281,9 @@ impl NovelStudio {
                             }
                             cx.notify();
                         }))
-                        .child(div().flex_1().text_size(px(text_size::SM))
+                        .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                             .text_color(t.text_primary).child(item.title.clone()))
-                        .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                        .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                             .child(item.subtitle.clone()));
                     if manual {
                         row = row
@@ -1427,7 +1432,7 @@ impl NovelStudio {
                 |q, v| q.group_by = v, cx)));
         // Column visibility toggles
         let mut col_bar = div().flex().gap(px(space::S1)).flex_wrap()
-            .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                 .child("列显隐："));
         for (key, label, _) in OUTLINER_COLUMNS {
             let hidden = cfg.hidden_cols.iter().any(|c| c == key);
@@ -1490,7 +1495,7 @@ impl NovelStudio {
                     this.structure_status(result, "已保存");
                     cx.notify();
                 })))
-            .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                 .child(format!("共 {} 行（筛选后）· 点列头排序 · ↔ 调列宽（记忆）· ✎ 行内编辑",
                     rows.len()))));
         if !self.outliner_selected.is_empty() {
@@ -1534,7 +1539,7 @@ impl NovelStudio {
                     .child(div()
                         .id(SharedString::from(format!("outliner-head-{key}")))
                         .flex_1().cursor_pointer()
-                        .text_size(px(text_size::XS))
+                        .text_size(px(crate::theme::scaled_text(text_size::XS)))
                         .text_color(if sorted { t.accent } else { t.text_secondary })
                         .hover(|s| s.text_color(t.accent))
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -1551,7 +1556,7 @@ impl NovelStudio {
                         .child(format!("{label}{arrow}")))
                     .child(div()
                         .id(SharedString::from(format!("outliner-width-{key}")))
-                        .cursor_pointer().text_size(px(text_size::XS))
+                        .cursor_pointer().text_size(px(crate::theme::scaled_text(text_size::XS)))
                         .text_color(t.text_muted)
                         .hover(|s| s.text_color(t.accent))
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -1576,7 +1581,7 @@ impl NovelStudio {
                     last_group = group.clone();
                     table = table.child(div()
                         .px(px(space::S2)).py(px(2.0))
-                        .text_size(px(text_size::SM)).text_color(t.accent)
+                        .text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.accent)
                         .child(format!("▸ {group}")));
                 }
             }
@@ -1631,7 +1636,7 @@ impl NovelStudio {
         for (key, _, width) in visible {
             let cell = row.cell(key);
             let mut cell_div: AnyElement = div().w(px(*width))
-                .text_size(px(text_size::SM))
+                .text_size(px(crate::theme::scaled_text(text_size::SM)))
                 .text_color(if *key == "title" { t.text_primary } else { t.text_secondary })
                 .child(cell).into_any_element();
             if *key == "title" && is_scene {
@@ -1639,7 +1644,7 @@ impl NovelStudio {
                 cell_div = div().w(px(*width))
                     .id(SharedString::from(format!("outliner-title-{}", row.id)))
                     .cursor_pointer().hover(|s| s.text_color(t.accent))
-                    .text_size(px(text_size::SM)).text_color(t.text_primary)
+                    .text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_primary)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.module = Module::Manuscript;
                         this.open_scene(cid.clone(), sid.clone(), ttl.clone(), window, cx);
@@ -1651,7 +1656,7 @@ impl NovelStudio {
                 cell_div = div().w(px(*width)).flex().items_center().gap(px(3.0))
                     .child(div().w(px(9.0)).h(px(9.0)).rounded(px(5.0))
                         .bg(parse_label_color(&row.label_color, t.accent)))
-                    .child(div().text_size(px(text_size::SM))
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_secondary).child(row.label.clone()))
                     .into_any_element();
             }
@@ -1691,7 +1696,7 @@ impl NovelStudio {
         div().flex().gap(px(space::S1)).flex_wrap().items_center()
             .px(px(space::S2)).py(px(space::S1))
             .bg(t.bg_card).rounded(px(radius::SM))
-            .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                 .child("行内编辑："))
             .child(div().w(px(160.0)).child(Input::new(&self.outliner_title)))
             .child(div().w(px(100.0)).child(Input::new(&self.outliner_status)))

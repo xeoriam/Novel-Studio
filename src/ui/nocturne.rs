@@ -27,7 +27,10 @@ fn clip_bytes(stem: &str) -> Option<&'static [u8]> {
 
 impl NovelStudio {
     pub(crate) fn desk_enabled(&self) -> bool {
-        self.nocturne.enabled && !self.a11y.high_contrast
+        // v2.0.0: modern theme retired, desk is the appearance;
+        // high contrast still kills paper/lamp decoration.
+        self.appearance != crate::v2::Appearance::HighContrast
+            && !self.a11y.high_contrast
     }
     pub(crate) fn motion_tier(&self) -> nd::MotionTier {
         self.nocturne.motion_tier(self.a11y.reduce_motion, self.a11y.high_contrast)
@@ -473,7 +476,7 @@ impl NovelStudio {
             return div().into_any_element();
         }
         div()
-            .text_size(px(text_size::XS))
+            .text_size(px(crate::theme::scaled_text(text_size::XS)))
             .text_color(t.text_muted)
             .font_family(font::MONO)
             .child(format!(
@@ -592,19 +595,20 @@ impl NovelStudio {
         let cfg = &self.nocturne;
         let cyc = |this: &mut NovelStudio, what: &'static str| this.studio_cycle(what);
         let mut panel = card(t)
-            .child(section_title(t, "Studio 参数台 · Nocturne Desk（v1.2.0，GPUI 原生 2.5D）"))
-            .child(div().text_size(px(text_size::XS)).text_color(t.text_muted).child(
-                "内容优先：纸面满版、正文栏居中，纸纹/灯光只做背景；正文对比度 ≥7:1。高级参数默认折叠。切回「现代」即现代主题（安全阀）。配置只存 layout.json，不进项目库。",
+            .child(section_title(t, "Studio 参数台 · Nocturne Desk"))
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted).child(
+                "内容优先：纸面满版、正文栏居中，纸纹/灯光只做背景；正文对比度 ≥7:1。高级参数默认折叠。外观三档（日间书房/夜间书房/高对比）在上方切换，现代主题已退役。配置只存 layout.json，不进项目库。",
             ))
             .child(self.desk_strip(t, cx))
             .child(div().flex().flex_wrap().gap(px(space::S2))
-                .child(btn(t, "desk-enabled", if cfg.enabled { "Nocturne Desk：开" } else { "现代主题（v1.0）：开" }, cfg.enabled)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.nocturne.enabled = !this.nocturne.enabled;
-                        this.persist_layout(); cx.notify();
+                .child(btn(t, "desk-appearance",
+                    format!("外观：{}", self.appearance.label()), true)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        let next = this.appearance.next();
+                        this.set_appearance(next);
+                        this.sync_component_theme(window, cx);
+                        cx.notify();
                     })))
-                .child(btn(t, "desk-theme", format!("主题：{}", cfg.theme_kind().label()), false)
-                    .on_click(cx.listener(move |this, _, _, cx| { cyc(this, "theme"); cx.notify(); })))
                 .child(btn(t, "desk-paper", format!("纸张：{}", cfg.paper_kind().label()), false)
                     .on_click(cx.listener(move |this, _, _, cx| { cyc(this, "paper"); cx.notify(); })))
                 .child(btn(t, "desk-paper-w", format!("正文栏宽 {:.0}", cfg.paper_w), false)
@@ -629,15 +633,8 @@ impl NovelStudio {
         panel = panel.child(lamp_row);
         // v1.2.0: advanced parameters folded by default (doc 4.2/7);
         // first screen keeps theme/paper/lamps/sound only.
-        panel = panel.child(
-            btn(t, "desk-advanced",
-                if self.studio_advanced { "高级参数：展开（色温/纤维/灯光/动效/画质）" }
-                else { "高级参数：折叠（色温/纤维/灯光/动效/画质）" },
-                self.studio_advanced)
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.studio_advanced = !this.studio_advanced;
-                cx.notify();
-            })));
+        panel = panel.child(fold_header(t, cx, "studio:advanced",
+            self.studio_advanced, None));
         if self.studio_advanced {
             panel = panel.child(div().flex().flex_wrap().gap(px(space::S2))
                 .child(btn(t, "desk-temp", format!("色温 {:+.1}", cfg.color_temp), false)
@@ -705,15 +702,14 @@ impl NovelStudio {
                         this.persist_layout(); cx.notify();
                     })))
                 .child(btn(t, "desk-perf", format!("画质：{}（生效 {}）", cfg.perf, self.effective_perf().id()), false)
-                    .on_click(cx.listener(move |this, _, _, cx| { cyc(this, "perf"); cx.notify(); })))
+                    .on_click(cx.listener(move |this, _, _, cx| { cyc(this, "perf"); cx.notify(); }))))
+            .when(self.studio_advanced, |d| d.child(self.desk_hud(t)))
+            .when(self.studio_advanced, |d| d.child(div().flex().flex_wrap().gap(px(space::S2))
                 .child(btn(t, "desk-hud", if cfg.hud { "帧率/延迟 HUD：开" } else { "帧率/延迟 HUD：关" }, cfg.hud)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.nocturne.hud = !this.nocturne.hud;
                         this.persist_layout(); cx.notify();
-                    }))),
-            )
-            .child(self.desk_hud(t))
-            .child(div().flex().flex_wrap().gap(px(space::S2))
+                    })))
                 .child(btn(t, "desk-reset", "恢复 Studio 默认", false)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.nocturne = nd::NocturneConfig::default();
@@ -745,22 +741,18 @@ impl NovelStudio {
                             Err(e) => format!("导入失败: {e}"),
                         };
                         cx.notify();
-                    })))
-                .child(btn(t, "desk-press-toggle", if self.press_open { "The Press：开" } else { "The Press 仪式导出" }, self.press_open)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.press_open = !this.press_open;
-                        cx.notify();
-                    }))),
-            );
+                    })))));
+        panel = panel.child(fold_header(t, cx, "press:open",
+            self.press_open, None));
         if !self.studio_msg.is_empty() {
-            panel = panel.child(div().text_size(px(text_size::XS)).text_color(t.accent)
+            panel = panel.child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.accent)
                 .child(self.studio_msg.clone()));
         }
         // sound registry (licence audit, honest silent events)
         let mut reg = div().flex().flex_col().gap(px(2.0))
             .child(field_label(t, "音效来源登记（真实录音；无核实录音的事件静音，绝不合成）"));
         for s in nd::SOUND_REGISTRY {
-            reg = reg.child(div().text_size(px(text_size::XS)).text_color(t.text_muted).child(format!(
+            reg = reg.child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted).child(format!(
                 "{} {}《{}》{} · {} · {}",
                 if s.bundled { "已接入" } else { "未接入（静音）" },
                 s.event, s.title, s.author, s.licence, s.note,
@@ -789,10 +781,10 @@ impl NovelStudio {
                 .child(div().w(px(26.0)).rounded(px(3.0)).bg(rgb(cfg.ribbon_color())))
                 .child(div().flex_1().rounded(px(radius::MD)).p(px(space::S3))
                     .bg(rgb(self.paper_bg())).text_color(rgb(spec.ink))
-                    .child(div().text_size(px(text_size::LG)).child(
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::LG))).child(
                         if title.trim().is_empty() { "（未命名场景）".into() } else { title.clone() }))
-                    .child(div().text_size(px(text_size::SM)).child(preview))
-                    .child(div().text_size(px(text_size::XS)).child(format!(
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).child(preview))
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).child(format!(
                         "纸 {} · 蜡封 {} · 缎带 {} · 署名 {}",
                         cfg.paper_kind().label(), cfg.press_seal, cfg.press_ribbon,
                         if cfg.press_signature.is_empty() { "（未设，在配置 JSON 中填 press_signature）" } else { &cfg.press_signature },
@@ -808,16 +800,24 @@ impl NovelStudio {
                         this.press_export(cx, "svg");
                         cx.notify();
                     })))
+                .child(btn(t, "press-export-png", "导出 Folio PNG", false)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.press_export(cx, "png");
+                        cx.notify();
+                    })))
                 .child(btn(t, "press-export-pdf", "导出 Folio PDF（现有 PDF 引擎）", false)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.press_export(cx, "pdf");
                         cx.notify();
                     }))),
             )
-            .child(div().text_size(px(text_size::XS)).text_color(t.text_muted).child(
-                "PNG 未提供：无内置栅格化器，不冒充；SVG 为矢量可打印，PDF 走既有子集字体引擎。Archive 保存在项目 Exports/press/。",
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted).child(
+                "SVG 为矢量可打印，PNG 为 2x 光栅（文字用系统字体），PDF 走既有子集字体引擎；Archive 在项目 Exports/press/。",
             ));
-        // Archive list
+        // Archive list, folded by default (v1.3.0)
+        panel = panel.child(fold_header(t, cx, "press:archive",
+            self.section_open("press:archive"), None));
+        if self.section_open("press:archive") {
         if let Some(p) = &self.project {
             let dir = p.dir.join("Exports").join("press");
             let mut entries: Vec<String> = std::fs::read_dir(&dir)
@@ -835,7 +835,7 @@ impl NovelStudio {
                 for name in entries.iter().take(12) {
                     let del_name = name.clone();
                     panel = panel.child(div().flex().items_center().gap(px(space::S2))
-                        .child(div().flex_1().text_size(px(text_size::XS)).text_color(t.text_secondary)
+                        .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_secondary)
                             .child(name.clone()))
                         .child(btn(t, SharedString::from(format!("press-del-{name}")), "删除", false)
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -850,6 +850,7 @@ impl NovelStudio {
                             }))));
                 }
             }
+        }
         }
         panel
     }
@@ -873,7 +874,22 @@ impl NovelStudio {
         let stamp = store::now_secs_pub();
         let safe: String = title.chars().filter(|c| !"/\\:*?\"<>|".contains(*c)).take(24).collect();
         let base = if safe.trim().is_empty() { "folio".into() } else { safe };
-        let result = if format == "svg" {
+        let result = if format == "png" {
+            let folio = nd::Folio {
+                title: title.clone(),
+                body: body.clone(),
+                signature: self.nocturne.press_signature.clone(),
+                paper: self.nocturne.paper_kind(),
+                seal_color: self.nocturne.seal_color(),
+                ribbon_color: self.nocturne.ribbon_color(),
+                stamp_scale: 1.0,
+            };
+            let path = dir.join(format!("{base}-{stamp}.png"));
+            crate::export::svg_to_png(&nd::folio_svg(&folio), 2.0)
+                .and_then(|png| std::fs::write(&path, png).map_err(anyhow::Error::from))
+                .map(|_| path)
+                .map_err(|e| std::io::Error::other(format!("{e}")))
+        } else if format == "svg" {
             let folio = nd::Folio {
                 title: title.clone(),
                 body: body.clone(),

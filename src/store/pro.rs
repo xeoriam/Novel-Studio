@@ -2116,7 +2116,7 @@ impl Project {
 }
 
 // =====================================================================
-// R-40 手动更新检查 / 校验 / 升级前备份（不后台联网）
+// R-40 更新检查 / 校验 / 升级前备份（v2.1.0 起打开时自动提醒）
 // =====================================================================
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -2149,10 +2149,9 @@ pub fn parse_semver(v: &str) -> (u64, u64, u64) {
     (parts.next().unwrap_or(0), parts.next().unwrap_or(0), parts.next().unwrap_or(0))
 }
 
-/// Manual update check against a manifest the user fetched /
-/// pointed at. This function performs NO network access — the UI
-/// only calls it on explicit user action with manifest text, and
-/// the default state is "never checked".
+/// Update check against manifest text (manual file, or the
+/// v2.1.0 startup GET normalised by crate::update). This
+/// function itself performs NO network access.
 pub fn check_update_manifest(current: &str, manifest_json: &str) -> Result<UpdateCheck> {
     let m: UpdateManifest = serde_json::from_str(manifest_json)
         .context("更新清单不是有效的 JSON（需要 version/url/sha256/notes）")?;
@@ -2163,7 +2162,7 @@ pub fn check_update_manifest(current: &str, manifest_json: &str) -> Result<Updat
             "发现新版本 {}。升级前：1) 在应用内点「升级前备份」生成迁移快照；\
              2) 下载后核对 SHA256{}；3) 保留旧版本包以便回滚（解压旧包覆盖安装即可，\
              用户数据在 ~/NovelStudio 不受影响）；4) 变更说明见下。\
-             本应用不会在后台联网或自动安装。",
+             本应用只提醒、不会自动下载或安装。",
             m.version,
             if m.sha256.is_empty() { "（清单未提供，请从发布页核对）".into() }
             else { format!(" 应为 {}", m.sha256) })
@@ -2573,7 +2572,7 @@ mod tests {
             r#"{"version":"1.0.0","url":"https://example.invalid/x.tar.gz","sha256":"abc","notes":"专业化"}"#)
             .unwrap();
         assert!(check.available);
-        assert!(check.guidance.contains("不会在后台联网"));
+        assert!(check.guidance.contains("不会自动下载或安装"));
         let same = check_update_manifest("1.0.0", r#"{"version":"1.0.0"}"#).unwrap();
         assert!(!same.available);
     }

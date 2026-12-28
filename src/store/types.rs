@@ -372,6 +372,41 @@ pub struct LayoutConfig {
     /// Layout only; the project DB/data layer is untouched.
     #[serde(default)]
     pub graph_positions: HashMap<String, HashMap<String, [f32; 2]>>,
+    /// v1.3.0 stage-4 presentation convergence: per-section fold
+    /// overrides (key -> expanded), see `crate::presentation`.
+    /// Layout only; absent key = registry default (folded).
+    #[serde(default)]
+    pub section_expanded: HashMap<String, bool>,
+    /// v2.0.0 appearance id (day-study/night-study/high-contrast);
+    /// empty = migrate from legacy theme/nocturne fields.
+    #[serde(default)]
+    pub appearance: String,
+    /// v2.0.0 density id (comfort/standard/compact).
+    #[serde(default)]
+    pub density: String,
+    /// v2.0.0 view-position memory (selection/scroll/expanded).
+    #[serde(default)]
+    pub view_memory: crate::v2::ViewMemory,
+    /// v2.0.0 progressive hints the user dismissed.
+    #[serde(default)]
+    pub dismissed_hints: Vec<String>,
+    /// v2.0.0 milestone flags for progressive hints.
+    #[serde(default)]
+    pub exported_once: bool,
+    #[serde(default)]
+    pub restructured_once: bool,
+    /// v2.1.0 automatic update reminder: check on startup in
+    /// background (default on, user can switch off). Only a
+    /// version GET; failure/private-repo 404 stays silent.
+    #[serde(default = "default_true")]
+    pub update_auto_check: bool,
+    /// v2.1.0 update source URL; empty = GitHub Releases API
+    /// default (see crate::update). No credentials accepted.
+    #[serde(default)]
+    pub update_url: String,
+    /// v2.1.0 version the user chose to skip ("不再提醒此版").
+    #[serde(default)]
+    pub update_dismissed_version: String,
 }
 fn default_theme() -> String { "auto".into() }
 fn default_true() -> bool { true }
@@ -406,7 +441,13 @@ impl Default for LayoutConfig {
                restic_repo: String::new(), restic_password_file: String::new(),
                a11y: crate::a11y::A11ySettings::default(),
                nocturne: crate::nocturne::NocturneConfig::default(),
-               graph_positions: HashMap::new() }
+               graph_positions: HashMap::new(), section_expanded: HashMap::new(),
+               appearance: String::new(), density: String::new(),
+               view_memory: crate::v2::ViewMemory::default(),
+               dismissed_hints: Vec::new(), exported_once: false,
+               restructured_once: false, update_auto_check: true,
+               update_url: String::new(),
+               update_dismissed_version: String::new() }
     }
 }
 impl LayoutConfig {

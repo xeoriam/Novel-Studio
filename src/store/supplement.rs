@@ -2126,6 +2126,17 @@ impl Project {
         atomic_write(&path, svg.as_bytes())?;
         Ok(path)
     }
+
+    /// v2.0.0: same graph rasterised to PNG (resvg).
+    pub fn export_graph_png(&mut self, edge_kind: &str, min_weight: i64,
+                            query: &str, layout: &str) -> Result<PathBuf> {
+        self.ensure_writable("导出关系图 PNG")?;
+        let svg = self.graph_svg(edge_kind, min_weight, query, layout);
+        let png = crate::export::svg_to_png(&svg, 2.0)?;
+        let path = self.dir.join("Exports").join("relation-graph.png");
+        atomic_write(&path, &png)?;
+        Ok(path)
+    }
 }
 
 pub fn xml_escape(s: &str) -> String {
@@ -2829,7 +2840,7 @@ pub fn module_help(module: &str) -> (&'static str, &'static str) {
         "workbench" => ("Workbench 编辑工作台",
             "修订模式、批注线程、项目查找替换、检查中心与目标热力图。检查只报告，不自动改稿。"),
         "professional" => ("Professional 专业化",
-            "多时间线/世界线、剧本模式（Element 状态机/Format Assistant/制作报表）、多语言与术语互操作、无障碍与手动更新检查。修复与互转都需确认，检查只报告。"),
+            "多时间线/世界线、剧本模式（Element 状态机/Format Assistant/制作报表）、多语言与术语互操作、无障碍与自动更新提醒。修复与互转都需确认，检查只报告。"),
         "settings" => ("Settings 设置",
             "主题、编译/导出预设、Git 与 Restic 备份（密码不落盘）、快捷键、帮助与更新日志。"),
         _ => ("帮助", "离线帮助文档 docs/HELP.md 随包分发；快捷键速查按 ? 或 Ctrl+/ 打开。"),
@@ -3325,7 +3336,7 @@ mod tests {
         assert!(cause.contains("项目锁") && !next.is_empty());
         let diag = diagnostic_text("1.0.0", &root, None, "restic 未安装");
         assert!(diag.contains("可能原因") && diag.contains("下一步"));
-        assert!(changelog_latest().contains("v1.2.0"));
+        assert!(changelog_latest().contains("v2.1.0"));
         let _ = std::fs::remove_dir_all(&root);
     }
 

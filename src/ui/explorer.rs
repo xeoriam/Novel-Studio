@@ -34,13 +34,13 @@ impl NovelStudio {
                     }))
                     .child(
                         div()
-                            .text_size(px(text_size::BASE))
+                            .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                             .text_color(if active { t.accent } else { t.text_primary })
                             .child(info.meta.name.clone()),
                     )
                     .child(
                         div()
-                            .text_size(px(text_size::XS))
+                            .text_size(px(crate::theme::scaled_text(text_size::XS)))
                             .text_color(t.text_muted)
                             .child(format!(
                                 "{} · {}",
@@ -86,13 +86,13 @@ impl NovelStudio {
                         }))
                         .child(
                             div()
-                                .text_size(px(text_size::SM))
+                                .text_size(px(crate::theme::scaled_text(text_size::SM)))
                                 .text_color(t.text_primary)
                                 .child(hit_title),
                         )
                         .child(
                             div()
-                                .text_size(px(text_size::XS))
+                                .text_size(px(crate::theme::scaled_text(text_size::XS)))
                                 .text_color(t.text_muted)
                                 .child(hit_snippet),
                         ),
@@ -125,7 +125,7 @@ impl NovelStudio {
                         .child(
                             div()
                                 .flex_1()
-                                .text_size(px(text_size::BASE))
+                                .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                                 .text_color(t.text_primary)
                                 .child(format!("第{}章 {}", ci + 1, ch.title)),
                         )
@@ -239,7 +239,7 @@ impl NovelStudio {
                             .child(
                                 div()
                                     .flex_1()
-                                    .text_size(px(text_size::SM))
+                                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                                     .text_color(if active { t.accent } else { t.text_secondary })
                                     .child(sc.title.clone()),
                             )
@@ -372,13 +372,13 @@ impl NovelStudio {
                         }))
                         .child(
                             div()
-                                .text_size(px(text_size::BASE))
+                                .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                                 .text_color(if active { t.accent } else { t.text_primary })
                                 .child(c.name.clone()),
                         )
                         .child(
                             div()
-                                .text_size(px(text_size::XS))
+                                .text_size(px(crate::theme::scaled_text(text_size::XS)))
                                 .text_color(t.text_muted)
                                 .child(c.identity.clone()),
                         ),
@@ -466,7 +466,7 @@ impl NovelStudio {
                         )
                         .child(
                             div()
-                                .text_size(px(text_size::SM))
+                                .text_size(px(crate::theme::scaled_text(text_size::SM)))
                                 .text_color(if active { t.accent } else { t.text_primary })
                                 .child(e.title.clone()),
                         ),
@@ -513,7 +513,7 @@ impl NovelStudio {
             .p(px(space::S2));
         list = list.child(
             div()
-                .text_size(px(text_size::XS))
+                .text_size(px(crate::theme::scaled_text(text_size::XS)))
                 .text_color(t.text_muted)
                 .child("按 Story Time 排序；Creation Time 见详情"),
         );
@@ -539,13 +539,13 @@ impl NovelStudio {
                         }))
                         .child(
                             div()
-                                .text_size(px(text_size::XS))
+                                .text_size(px(crate::theme::scaled_text(text_size::XS)))
                                 .text_color(t.accent)
                                 .child(e.story_time.clone()),
                         )
                         .child(
                             div()
-                                .text_size(px(text_size::BASE))
+                                .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                                 .text_color(t.text_primary)
                                 .child(e.title.clone()),
                         ),

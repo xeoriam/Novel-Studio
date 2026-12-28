@@ -160,7 +160,7 @@ pub fn ui_string(lang: &str, key: &str) -> &'static str {
         "high_contrast" => ("高对比模式", "High contrast"),
         "reduce_motion" => ("减少动态", "Reduce motion"),
         "ui_scale" => ("界面字号缩放", "UI scale"),
-        "check_update" => ("手动检查更新", "Check for updates"),
+        "check_update" => ("检查更新", "Check for updates"),
         "screenplay" => ("剧本模式", "Screenplay"),
         "languages" => ("多语言", "Languages"),
         _ => return leak_key(key),

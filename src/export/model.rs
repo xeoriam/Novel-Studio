@@ -160,7 +160,7 @@ pub struct ExportOptions {
     pub show_scene_titles: bool,
     pub footnote_mode: String, // footnote / endnote / none
     pub include_annotations: bool,
-    pub image_mode: String, // embed / scale / omit
+    pub image_mode: String, // embed / scale / omit / compress (v2 re-encode)
     pub image_scale: f32,
     // style overrides (0 / empty = inherit template)
     pub font_family: String,

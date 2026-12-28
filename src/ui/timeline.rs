@@ -14,7 +14,7 @@ impl NovelStudio {
             .gap(px(space::S4))
             .child(
                 div().flex().items_center().gap(px(space::S3))
-                    .child(div().flex_1().text_size(px(text_size::LG))
+                    .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::LG)))
                         .text_color(t.text_primary).child("Timeline 时间线"))
                     .child(btn(t, "tl-view-list", "列表 List", !self.timeline_graph)
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -27,18 +27,18 @@ impl NovelStudio {
             )
             .child(
                 div()
-                    .text_size(px(text_size::SM))
+                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_muted)
-                    .child("Story Time（故事内时间）与 Creation Time（创作时间）是两个独立字段，互不混用。"),
+                    .child("按故事内时间检查事件顺序；冲突只报告，不自动改。"),
             );
         // conflict check (report-only) + per-character lanes
         if let Some(p) = &self.project {
             let raw_issues: Vec<CheckIssue> = p.timeline_issues().iter()
                 .map(crate::checks::timeline_issue_to_check).collect();
             let issues = p.visible_issues(raw_issues);
-            let mut check = card(t).child(section_title(t, "时间线冲突检查（只报告，不自动改；可忽略，Settings 恢复）"));
+            let mut check = card(t).child(section_title(t, &format!("时间线冲突检查（{} 处，只报告）", issues.len())));
             if issues.is_empty() {
-                check = check.child(div().text_size(px(text_size::SM)).text_color(t.green)
+                check = check.child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.green)
                     .child("未发现冲突：排序值、时间标签、关联人物均自洽（已忽略的不再报告）。"));
             } else {
                 let tl_page = self.list_pages.get("tl-issues").copied().unwrap_or(0);
@@ -57,6 +57,10 @@ impl NovelStudio {
             }
             let lanes = p.timeline_lanes();
             if lanes.len() > 1 {
+                page = page.child(fold_header(t, cx, "timeline:lanes",
+                    self.section_open("timeline:lanes"), None));
+            }
+            if lanes.len() > 1 && self.section_open("timeline:lanes") {
                 let mut lane_card = card(t).child(section_title(t, "按人物分组（泳道列表）"));
                 let ls_page = self.list_pages.get("tl-lane-summary").copied().unwrap_or(0);
                 let (ls_slice, ls_win) = crate::paging::page_slice(&lanes, ls_page, 15);
@@ -64,7 +68,7 @@ impl NovelStudio {
                     let titles: Vec<String> = events.iter()
                         .map(|e| format!("{} {}", e.story_time, e.title)).collect();
                     lane_card = lane_card.child(
-                        div().flex().gap(px(space::S3)).text_size(px(text_size::SM))
+                        div().flex().gap(px(space::S3)).text_size(px(crate::theme::scaled_text(text_size::SM)))
                             .child(div().w(px(110.0)).text_color(t.accent).child(name.clone()))
                             .child(div().flex_1().text_color(t.text_secondary).child(titles.join(" → "))),
                     );
@@ -97,31 +101,30 @@ impl NovelStudio {
                                 .gap(px(space::S3))
                                 .child(
                                     div()
-                                        .text_size(px(text_size::SM))
+                                        .text_size(px(crate::theme::scaled_text(text_size::SM)))
                                         .text_color(t.accent)
                                         .child(e.story_time.clone()),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(text_size::BASE))
+                                        .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                                         .text_color(t.text_primary)
                                         .child(e.title.clone()),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(text_size::XS))
+                                        .text_size(px(crate::theme::scaled_text(text_size::XS)))
                                         .text_color(t.text_muted)
                                         .child(format!(
-                                            "人物 {} · 地点 {} · 创建于 {}",
+                                            "人物 {} · 地点 {}",
                                             e.characters,
-                                            e.location,
-                                            format_time(e.created_at)
+                                            e.location
                                         )),
                                 ),
                         )
                         .child(
                             div()
-                                .text_size(px(text_size::SM))
+                                .text_size(px(crate::theme::scaled_text(text_size::SM)))
                                 .text_color(t.text_secondary)
                                 .child(e.description.clone()),
                         ),
@@ -167,6 +170,12 @@ impl NovelStudio {
                                     .child(Input::new(&self.evt_sort)),
                             ),
                     )
+            );
+            page = page.child(fold_header(t, cx, "timeline:event-more",
+                self.section_open("timeline:event-more"), None));
+            if self.section_open("timeline:event-more") {
+            page = page.child(
+                card(t)
                     .child(
                         div()
                             .flex()
@@ -216,6 +225,7 @@ impl NovelStudio {
                         )),
                     ),
             );
+            }
         }
         page
     }
@@ -231,8 +241,11 @@ impl NovelStudio {
         let Some(p) = &self.project else { return panel };
         let events = p.timeline_events();
         if events.is_empty() {
-            return panel.child(div().text_size(px(text_size::SM)).text_color(t.text_muted)
-                .child("暂无事件：在左侧新建事件后，泳道会按人物显示。"));
+            return panel.child(empty_state(t, cx, "empty-timeline",
+                |this, _, _| {
+                    this.show_explorer = true;
+                    this.status_msg = "在左侧 Explorer 新建第一个事件".into();
+                }));
         }
         let lanes = p.timeline_lanes();
         let names: Vec<String> = lanes.iter().map(|(n, _)| n.clone()).collect();
@@ -279,9 +292,9 @@ impl NovelStudio {
         let frac = |sort: f64| ((sort - min) / (max - min)) as f32;
         panel = panel.child(
             div().flex().pl(px(112.0)).w(px(760.0))
-                .child(div().flex_1().text_size(px(text_size::XS)).text_color(t.text_muted)
+                .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                     .child(format!("← 故事时间 {min:.1}")))
-                .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                     .child(format!("{max:.1} →"))),
         );
         // lane paging: only one page of lanes is rendered
@@ -302,7 +315,7 @@ impl NovelStudio {
             let header = div().w(px(100.0))
                 .id(SharedString::from(format!("tl-lane-head-{name}")))
                 .cursor_pointer()
-                .text_size(px(text_size::SM)).text_color(t.accent)
+                .text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.accent)
                 .on_mouse_down(MouseButton::Left, cx.listener(
                     |_, _, _, cx| cx.stop_propagation()))
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -314,7 +327,7 @@ impl NovelStudio {
             if collapsed {
                 lanes_col = lanes_col.child(
                     div().flex().items_center().gap(px(space::S2)).child(header)
-                        .child(div().text_size(px(text_size::XS))
+                        .child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
                             .text_color(t.text_muted).child("已折叠，点击展开")));
                 continue;
             }
@@ -375,7 +388,7 @@ impl NovelStudio {
                         .rounded(px(14.0))
                         .bg(if hit { t.amber } else { t.accent })
                         .when(searching && !hit, |d| d.opacity(0.35))
-                        .text_size(px(text_size::XS)).text_color(t.bg_app)
+                        .text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.bg_app)
                         .cursor_pointer().overflow_hidden()
                         .on_mouse_down(MouseButton::Left, cx.listener(
                             |_, _, _, cx| cx.stop_propagation()))
@@ -397,7 +410,7 @@ impl NovelStudio {
         if lane_win.total_pages > 1 {
             panel = panel.child(pager(t, cx, "tl-lanes", lane_win));
         }
-        panel.child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+        panel.child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
             .child(format!(
                 "共 {} 条泳道 · 当前显示 {} 条（本页渲染事件块 {rendered_chips}）· 拖动事件块左右移动修改 Story Time 排序值并落盘；冲突检查见上方（只报告）。",
                 lanes.len(), ordered.len())))

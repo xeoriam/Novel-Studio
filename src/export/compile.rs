@@ -126,7 +126,7 @@ pub struct CompilePreset {
     pub line_spacing: f32,
     // images / notes / bilingual
     #[serde(default = "def_embed")]
-    pub image_mode: String, // embed / scale / omit
+    pub image_mode: String, // embed / scale / omit / compress (v2 re-encode)
     #[serde(default = "def_scale")]
     pub image_scale: f32,
     #[serde(default = "def_footnote")]
@@ -249,7 +249,7 @@ impl CompilePreset {
             matches!(self.ai_content_mode.as_str(), "all" | "exclude" | "only"),
             "未知 AI 内容模式 {}（all/exclude/only）", self.ai_content_mode);
         anyhow::ensure!(
-            matches!(self.image_mode.as_str(), "embed" | "scale" | "omit"),
+            matches!(self.image_mode.as_str(), "embed" | "scale" | "omit" | "compress"),
             "未知图片处理 {}", self.image_mode);
         anyhow::ensure!((1..=3).contains(&self.toc_depth), "目录深度须为 1–3");
         for f in &self.formats {

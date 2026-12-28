@@ -30,10 +30,10 @@ pub(crate) mod world;
 #[allow(unused_imports)]
 pub(crate) use app::{
     BinderDrag, DragKind, EventDrag, Module, NovelStudio, SceneDrag, SelSuggestion, Tab, TabDrag, TabKind,
-    ThemePref, make_input, make_textarea,
+    make_input, make_textarea,
 };
 #[allow(unused_imports)]
-pub(crate) use components::{btn, card, field_label, lucide, pager, pressed_binding, section_title};
+pub(crate) use components::{btn, card, empty_state, field_label, fold_header, lucide, page_header, pager, pressed_binding, section_title};
 pub(crate) use graph_view::{GraphViewState, chip_keys, graph_state_with_positions};
 pub(crate) use pro::ProUi;
 pub(crate) use supplement::SupplementUi;

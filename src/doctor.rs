@@ -243,10 +243,10 @@ pub fn run_doctor() -> i32 {
         line("警告", format!("对比度审计: {failed} 对未达 4.5:1（--contrast-audit 看明细）"));
     }
     line("好", format!(
-        "Nocturne Desk v1.2.0: 三主题×六纸对比度审计含灯光极值；音效真实录音 {} 组已接入（CC BY 4.0 Erika 5），{} 组未接入事件静音不合成",
+        "Nocturne Desk v2.0.0: 日间/夜间书房+高对比三外观，现代主题已退役迁移；对比度审计含灯光极值；音效真实录音 {} 组已接入（CC BY 4.0 Erika 5），{} 组未接入事件静音不合成",
         crate::nocturne::SOUND_REGISTRY.iter().filter(|s| s.bundled).count(),
         crate::nocturne::SOUND_REGISTRY.iter().filter(|s| !s.bundled).count()));
-    line("好", "更新检查: 手动（--check-update <清单.json> 或 Professional 页），不后台联网".into());
+    line("好", "更新检查: 打开时自动提醒（默认开，可关；只提醒不自动安装，失败静默）+ 手动 --check-update <清单.json>".into());
 
     println!("====================================");
     if severe > 0 {
@@ -269,7 +269,7 @@ pub fn print_help() {
          \x20 novel-studio            启动图形界面（Wayland/Niri 优先，X11 兜底）\n\
          \x20 novel-studio --doctor   环境自检（不启动 GUI）\n\
          \x20 novel-studio --contrast-audit  WCAG 对比度审计明细\n\
-         \x20 novel-studio --check-update <清单.json>  手动检查更新（不后台联网）\n\
+         \x20 novel-studio --check-update <清单.json>  手动检查本地更新清单\n\
          \x20 novel-studio --version  显示版本号\n\
          \x20 novel-studio --help     显示本帮助\n\
          \n\

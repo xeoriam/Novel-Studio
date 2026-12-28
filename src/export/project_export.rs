@@ -1031,6 +1031,40 @@ impl Project {
     fn write_compiled_format(&mut self, doc: &BookDoc, opts: &ExportOptions,
         preset: &CompilePreset, format: &str, lang_suffix: &str)
         -> Result<(PathBuf, String, String)> {
+        // v2.0.0 compress mode: true re-encode (decode, cap
+        // long edge 1600px, PNG, keep smaller) on a clone.
+        let compressed;
+        let mut compress_notes: Vec<String> = Vec::new();
+        let doc = if opts.image_mode == "compress" {
+            compressed = {
+                let mut d = doc.clone();
+                let mut apply = |img: &mut super::model::BookImage,
+                                 notes: &mut Vec<String>| {
+                    let out = super::raster::reencode_compress(
+                        &img.bytes, &img.ext, 1600);
+                    notes.push(format!("{}：{}", img.name, out.note));
+                    img.bytes = out.bytes;
+                    img.ext = out.ext;
+                    if out.width_px > 0 {
+                        img.width_px = out.width_px;
+                        img.height_px = out.height_px;
+                    }
+                };
+                if let Some(cover) = &mut d.cover_image {
+                    apply(cover, &mut compress_notes);
+                }
+                for ch in &mut d.chapters {
+                    for b in &mut ch.blocks {
+                        if let Block::Image(img) = b {
+                            apply(img, &mut compress_notes);
+                        }
+                    }
+                }
+                d
+            };
+            &compressed
+        } else { doc };
+        let compress_note = compress_notes.join("；");
         // Scale image display via a scaled clone when requested.
         let scaled;
         let doc = if opts.image_mode == "scale" && opts.image_scale > 0.0
@@ -1061,14 +1095,14 @@ impl Project {
                 let validation = formats::validate_office(&bytes, "docx")?;
                 let path = self.compile_output_path(preset, "docx", lang_suffix)?;
                 atomic_write(&path, &bytes)?;
-                Ok((path, validation, String::new()))
+                Ok((path, validation, compress_note.clone()))
             }
             "odt" => {
                 let bytes = build_odt_book(doc, opts);
                 let validation = formats::validate_office(&bytes, "odt")?;
                 let path = self.compile_output_path(preset, "odt", lang_suffix)?;
                 atomic_write(&path, &bytes)?;
-                Ok((path, validation, String::new()))
+                Ok((path, validation, compress_note.clone()))
             }
             "epub" => {
                 // Embed subset CJK font when available (OFL note in

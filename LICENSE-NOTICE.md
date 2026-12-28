@@ -1,4 +1,4 @@
-# Novel Studio v1.2.0 — License Notice / 许可说明
+# Novel Studio v2.0.0 — License Notice / 许可说明
 
 ## Novel Studio 本身
 
@@ -45,6 +45,17 @@ v0.7.0 新增导出相关依赖：`subsetter`（PDF 字体子集化）、`ttf-pa
 （ChaCha20-Poly1305 AEAD，RustCrypto），均为 MIT OR Apache-2.0 双重许可。PDF 导出嵌入的是用户系统上已安装的中文字体
 （如 Noto CJK，SIL OFL-1.1）的子集，字体文件不随本软件分发，子集保留
 原字体版权信息，嵌入行为遵循 OFL 条款。
+
+v2.0.0 新增直接依赖：`image`（PNG/GIF 解码与 PNG 重编码，
+MIT OR Apache-2.0）、`resvg`（SVG 光栅化，MIT OR Apache-2.0）、
+`rustls`（远程端点 TLS，MIT OR Apache-2.0）与 `webpki-roots`
+（Mozilla 根证书数据，CDLA-Permissive-2.0）。其中 image/resvg 已在既有
+依赖树中，本版改为直接 pin。
+
+打字机氛围机制参考 MIT 许可项目 Typewriter Nocturne 与
+Inkrail（概念与机制借鉴，未复制其代码/素材，在此署名致谢）。
+Paper Notepad 为专有许可软件，本软件仅借「纸质记事本」通用
+概念，纸面为自有程序化实现，未复制或重创其代码与视觉。
 
 完整依赖清单（包/版本/许可证）见随包 `SBOM.md`（由 `scripts/sbom.sh`
 从 `Cargo.lock` 生成，含全部传递依赖）。

@@ -146,12 +146,13 @@ pub fn terms_missing_in_english<'a>(
     en_body: &str,
     terms: &'a [Term],
 ) -> Vec<&'a Term> {
-    let en_lower = en_body.to_lowercase();
     terms
         .iter()
         .filter(|t| !t.zh.trim().is_empty() && !t.en.trim().is_empty())
         .filter(|t| zh_body.contains(t.zh.trim()))
-        .filter(|t| !en_lower.contains(&t.en.trim().to_lowercase()))
+        // v2.0.0: accept English word forms (plural/possessive/
+        // tense) so "lighthouses" satisfies "lighthouse".
+        .filter(|t| !crate::v2::term_present(en_body, t.en.trim()))
         .collect()
 }
 

@@ -18,8 +18,49 @@ impl NovelStudio {
             .id("inspector")
             .overflow_y_scroll();
         col = col.child(section_title(t, "Inspector"));
+        // v2.0.0 context card: everything about the current
+        // scene on one card (POV/location/conflict/cast/
+        // annotations/progress); editing stays below.
+        if matches!(self.module, Module::Manuscript | Module::Plot) {
+            if let (Some(p), Some(sid)) = (&self.project, &self.sel_scene) {
+                let refs = p.scene_entity_refs(sid);
+                let cast: Vec<String> = refs.iter()
+                    .filter(|r| r.kind == "character")
+                    .map(|r| r.name.clone()).collect();
+                let ctx = crate::v2::SceneContext {
+                    pov: self.scene_pov.read(cx).value().to_string(),
+                    location: self.scene_location.read(cx).value().to_string(),
+                    conflict: self.scene_conflict.read(cx).value().to_string(),
+                    referenced_characters: cast,
+                    foreshadow: Vec::new(),
+                    annotation_count: p.annotations(sid).len(),
+                    word_count: count_words(&self.body_zh.read(cx).value()),
+                    target_words: 0,
+                };
+                let lines = crate::v2::context_card_lines(&ctx);
+                if !lines.is_empty() {
+                    let mut card_el = card(t)
+                        .child(section_title(t, "当前场景"));
+                    for (k, v) in lines {
+                        card_el = card_el.child(
+                            div().flex().gap(px(space::S2))
+                                .child(div().w(px(56.0))
+                                    .text_size(px(crate::theme::scaled_text(text_size::XS)))
+                                    .text_color(t.text_muted).child(k))
+                                .child(div().flex_1()
+                                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
+                                    .text_color(t.text_primary).child(v)),
+                        );
+                    }
+                    col = col.child(card_el);
+                }
+            }
+        }
         match self.module {
             Module::Manuscript | Module::Plot => {
+                col = col.child(fold_header(t, cx, "inspector:chapter",
+                    self.section_open("inspector:chapter"), None));
+                if self.section_open("inspector:chapter") {
                 col = col
                     .child(field_label(t, "章节标题（选中场景所属章）"))
                     .child(Input::new(&self.chapter_title))
@@ -40,6 +81,7 @@ impl NovelStudio {
                         )),
                     )
                     .child(div().h(px(1.0)).bg(t.border));
+                }
                 let words_zh = count_words(&self.body_zh.read(cx).value());
                 let total = self
                     .project
@@ -80,18 +122,18 @@ impl NovelStudio {
                     .child(div().h(px(1.0)).bg(t.border))
                     .child(
                         div()
-                            .text_size(px(text_size::SM))
+                            .text_size(px(crate::theme::scaled_text(text_size::SM)))
                             .text_color(t.text_secondary)
                             .child(format!("本场景 {words_zh} 字 · 全书 {total} 字")),
                     )
                     .child(div().h(px(1.0)).bg(t.border))
                     .child(section_title(t, "本场景引用 Entity References"))
-                    .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                         .child("正文中写 @人物名 / #设定名 为显式引用；已有人物/设定名出现也会自动识别计数。点击跳转。"));
                 if let (Some(p), Some(sid)) = (&self.project, &self.sel_scene) {
                     let refs = p.scene_entity_refs(sid);
                     if refs.is_empty() {
-                        col = col.child(div().text_size(px(text_size::SM)).text_color(t.text_muted)
+                        col = col.child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted)
                             .child("本场景尚未引用人物/设定/地点/事件。"));
                     }
                     for r in refs {
@@ -109,7 +151,7 @@ impl NovelStudio {
                             div().id(SharedString::from(format!("ref-{}-{}", r.kind, r.id)))
                                 .px(px(space::S2)).py(px(space::S1)).rounded(px(radius::SM))
                                 .cursor_pointer().hover(|s| s.bg(t.bg_hover))
-                                .text_size(px(text_size::SM)).text_color(t.text_primary)
+                                .text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_primary)
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     match kind.as_str() {
                                         "character" => {
@@ -139,19 +181,19 @@ impl NovelStudio {
                         col = col
                             .child(
                                 div()
-                                    .text_size(px(text_size::LG))
+                                    .text_size(px(crate::theme::scaled_text(text_size::LG)))
                                     .text_color(t.text_primary)
                                     .child(c.name.clone()),
                             )
                             .child(
                                 div()
-                                    .text_size(px(text_size::SM))
+                                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                                     .text_color(t.text_secondary)
                                     .child(format!("出场章节：{}", appearances.join("、"))),
                             )
                             .child(
                                 div()
-                                    .text_size(px(text_size::XS))
+                                    .text_size(px(crate::theme::scaled_text(text_size::XS)))
                                     .text_color(t.text_muted)
                                     .child("关系图在 Characters 页顶部；结构化关系在人物详情中增删。"),
                             );
@@ -161,7 +203,7 @@ impl NovelStudio {
             Module::Ai => {
                 col = col.child(
                     div()
-                        .text_size(px(text_size::SM))
+                        .text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_secondary)
                         .child("上下文：当前场景。AI 输出区分事实/推导/建议，重要事实须标注来源；生成内容不会自动成为正式设定。引用在 Citation Panel 溯源列出。"),
                 );
@@ -172,13 +214,13 @@ impl NovelStudio {
                     col = col
                         .child(
                             div()
-                                .text_size(px(text_size::BASE))
+                                .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                                 .text_color(t.text_primary)
                                 .child(p.meta.name.clone()),
                         )
                         .child(
                             div()
-                                .text_size(px(text_size::SM))
+                                .text_size(px(crate::theme::scaled_text(text_size::SM)))
                                 .text_color(t.text_secondary)
                                 .child(format!(
                                     "{} 字 · {} 章 · {} 人物 · {} 设定",
@@ -190,16 +232,19 @@ impl NovelStudio {
                         )
                         .child(
                             div()
-                                .text_size(px(text_size::XS))
+                                .text_size(px(crate::theme::scaled_text(text_size::XS)))
                                 .text_color(t.text_muted)
                                 .child(format!("最后编辑 {}", format_time(stats.last_edited))),
                         );
                 }
             }
         }
-        // v0.8.0 R-03: metadata + custom fields for the current
-        // scene / character / world entry / timeline event.
-        col = col.child(self.inspector_metadata(t, cx));
+        // v0.8.0 R-03 metadata, folded by default (v1.3.0).
+        col = col.child(fold_header(t, cx, "inspector:metadata",
+            self.section_open("inspector:metadata"), None));
+        if self.section_open("inspector:metadata") {
+            col = col.child(self.inspector_metadata(t, cx));
+        }
         // v0.8.1 R-17: notes + bookmarks for the current entity.
         let note_target: Option<(&str, String)> = match self.module {
             Module::Characters => self.sel_character.clone().map(|id| ("character", id)),
@@ -207,7 +252,11 @@ impl NovelStudio {
             _ => self.sel_scene.clone().map(|id| ("scene", id)),
         };
         if let Some((kind, id)) = note_target {
-            col = col.child(self.notes_bookmarks_panel(t, cx, kind, &id));
+            col = col.child(fold_header(t, cx, "inspector:notes",
+                self.section_open("inspector:notes"), None));
+            if self.section_open("inspector:notes") {
+                col = col.child(self.notes_bookmarks_panel(t, cx, kind, &id));
+            }
         }
         col
     }
@@ -231,11 +280,11 @@ impl NovelStudio {
             .bg(t.bg_panel)
             .border_1()
             .border_color(t.border)
-            .child(div().text_size(px(text_size::LG)).text_color(t.text_primary)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::LG))).text_color(t.text_primary)
                 .child("项目已被另一个实例打开"))
-            .child(div().text_size(px(text_size::BASE)).text_color(t.text_secondary)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::BASE))).text_color(t.text_secondary)
                 .child(msg))
-            .child(div().text_size(px(text_size::BASE)).text_color(t.text_secondary)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::BASE))).text_color(t.text_secondary)
                 .child("请选择：只读打开（可看不可改）、打开副本（复制一份独立编辑）、或强制接管。接管有风险：若另一实例其实还在写，接管后会有双写者直到它退出。"))
             .child(
                 div().flex().gap(px(space::S2)).flex_wrap()
@@ -318,19 +367,19 @@ impl NovelStudio {
             .border_1()
             .border_color(t.border)
             .child(
-                div().text_size(px(text_size::LG)).text_color(t.text_primary)
+                div().text_size(px(crate::theme::scaled_text(text_size::LG))).text_color(t.text_primary)
                     .child("快捷键速查 Keyboard Shortcuts"),
             )
             .child(
-                div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                     .child("以下为当前生效绑定（Settings 里改过会同步显示）；Esc 关闭。"),
             );
         for (_cmd, label, binding) in effective_keybindings(&self.keybindings) {
             panel = panel.child(
                 div().flex().justify_between()
-                    .child(div().text_size(px(text_size::BASE))
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::BASE)))
                         .text_color(t.text_secondary).child(label))
-                    .child(div().text_size(px(text_size::BASE))
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::BASE)))
                         .text_color(t.text_primary).child(binding)),
             );
         }
@@ -343,9 +392,9 @@ impl NovelStudio {
         ] {
             panel = panel.child(
                 div().flex().justify_between()
-                    .child(div().text_size(px(text_size::BASE))
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::BASE)))
                         .text_color(t.text_secondary).child(label))
-                    .child(div().text_size(px(text_size::BASE))
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::BASE)))
                         .text_color(t.text_primary).child(binding)),
             );
         }
@@ -396,7 +445,7 @@ impl NovelStudio {
             .child(Input::new(&self.palette_input));
         if !self.recent.is_empty() {
             panel = panel.child(
-                div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                     .child("最近访问 Recent"),
             );
             for (key, title) in self.recent.iter().take(6) {
@@ -409,7 +458,7 @@ impl NovelStudio {
                         .px(px(space::S2)).py(px(space::S1))
                         .rounded(px(radius::SM)).cursor_pointer()
                         .hover(|s| s.bg(t.bg_hover))
-                        .text_size(px(text_size::BASE)).text_color(t.text_primary)
+                        .text_size(px(crate::theme::scaled_text(text_size::BASE))).text_color(t.text_primary)
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.open_by_tab_key(&key, &title, window, cx);
                         }))
@@ -426,7 +475,7 @@ impl NovelStudio {
                     .rounded(px(radius::SM))
                     .cursor_pointer()
                     .hover(|s| s.bg(t.bg_hover))
-                    .text_size(px(text_size::BASE))
+                    .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                     .text_color(t.text_primary)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.module = module;
@@ -439,8 +488,39 @@ impl NovelStudio {
         // v0.8.1 R-35 quick open: fuzzy scene/character/world +
         // @人物 / #设定 / /命令 prefixes (Ctrl+P).
         let query = self.palette_input.read(cx).value().to_string();
-        panel = panel.child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
-            .child("快速打开：输入标题模糊搜索；@人物 · #设定 · /命令 前缀过滤"));
+        panel = panel.child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
+            .child("快速打开：标题模糊搜索；@人物 · #设定 · /命令；输入区名可展开折叠区"));
+        // v1.3.0: folded sections stay reachable from the palette:
+        // searching a section title jumps to its page and expands it.
+        for spec in crate::presentation::search(&query).into_iter().take(6) {
+            let (key, page) = (spec.key, spec.page);
+            panel = panel.child(
+                div().id(SharedString::from(format!("fold-cmd-{key}")))
+                    .px(px(space::S2)).py(px(space::S1))
+                    .rounded(px(radius::SM)).cursor_pointer()
+                    .hover(|s| s.bg(t.bg_hover))
+                    .text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.module = match page {
+                            "manuscript" => Module::Manuscript,
+                            "characters" => Module::Characters,
+                            "world" => Module::World,
+                            "plot" => Module::Plot,
+                            "timeline" => Module::Timeline,
+                            "knowledge" => Module::Knowledge,
+                            "ai" => Module::Ai,
+                            "settings" => Module::Settings,
+                            "workbench" => Module::Workbench,
+                            "professional" => Module::Professional,
+                            _ => Module::Dashboard,
+                        };
+                        this.open_section(key);
+                        this.palette_open = false;
+                        cx.notify();
+                    }))
+                    .child(format!("展开「{}」· {}", spec.title, spec.hint)),
+            );
+        }
         let quick_hits = self.project.as_ref()
             .map(|p| p.quick_open(&query, 12)).unwrap_or_default();
         for (i, hit) in quick_hits.into_iter().enumerate() {
@@ -453,7 +533,7 @@ impl NovelStudio {
                     .rounded(px(radius::SM))
                     .cursor_pointer()
                     .hover(|s| s.bg(t.bg_hover))
-                    .text_size(px(text_size::SM))
+                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_secondary)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         match hit.kind.as_str() {
@@ -482,7 +562,7 @@ impl NovelStudio {
         }
         // Recently closed tabs can be restored (R-35).
         if !self.writing.closed_tabs.is_empty() {
-            panel = panel.child(div().text_size(px(text_size::XS))
+            panel = panel.child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
                 .text_color(t.text_muted).child("最近关闭的标签（点击恢复）"));
             for (i, (kind, title)) in self.writing.closed_tabs.iter().take(6).enumerate() {
                 let (kind, title) = (kind.clone(), title.clone());
@@ -492,7 +572,7 @@ impl NovelStudio {
                         .px(px(space::S2)).py(px(space::S1))
                         .rounded(px(radius::SM)).cursor_pointer()
                         .hover(|s| s.bg(t.bg_hover))
-                        .text_size(px(text_size::SM)).text_color(t.text_secondary)
+                        .text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.writing.closed_tabs.retain(|(k, _)| k != &kind);
                             match &kind {
@@ -573,13 +653,13 @@ impl NovelStudio {
                     .bg(t.bg_panel)
                     .border_1()
                     .border_color(t.border)
-                    .child(div().text_size(px(text_size::LG)).text_color(t.text_primary)
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::LG))).text_color(t.text_primary)
                         .child("恢复版本历史中的快照？"))
-                    .child(div().text_size(px(text_size::BASE)).text_color(t.text_secondary)
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::BASE))).text_color(t.text_secondary)
                         .child(preview_line))
                     .children(diff_lines.into_iter().map(|(tag, line)| {
                         let color = match tag { '-' => t.red, '+' => t.green, _ => t.text_muted };
-                        div().text_size(px(text_size::SM)).font_family(font::MONO)
+                        div().text_size(px(crate::theme::scaled_text(text_size::SM))).font_family(font::MONO)
                             .text_color(color).child(format!("{tag} {line}"))
                     }))
                     .child(
@@ -651,13 +731,13 @@ impl NovelStudio {
                     .border_color(t.border)
                     .child(
                         div()
-                            .text_size(px(text_size::LG))
+                            .text_size(px(crate::theme::scaled_text(text_size::LG)))
                             .text_color(t.text_primary)
                             .child("危险操作确认"),
                     )
                     .child(
                         div()
-                            .text_size(px(text_size::BASE))
+                            .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                             .text_color(t.text_secondary)
                             .child(label),
                     )
@@ -681,7 +761,7 @@ impl NovelStudio {
                                     .py(px(space::S1 + 2.0))
                                     .rounded(px(radius::MD))
                                     .bg(t.red)
-                                    .text_size(px(text_size::SM))
+                                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                                     .text_color(t.bg_app)
                                     .cursor_pointer()
                                     .on_click(cx.listener(|this, _, window, cx| {

@@ -11,7 +11,8 @@ impl NovelStudio {
             .p(px(space::S4))
             .flex()
             .flex_col()
-            .gap(px(space::S4));
+            .gap(px(space::S4))
+            .child(page_header(t, "Characters 人物", "人物卡与关系图；点卡片或双击节点打开详情。"));
         // relation graph (v0.3.0): canvas lines + absolutely positioned nodes
         if let Some(p) = &self.project {
             let chars = p.characters();
@@ -21,7 +22,7 @@ impl NovelStudio {
             } else if !chars.is_empty() {
                 page = page.child(card(t)
                     .child(section_title(t, "人物关系图 Relation Graph"))
-                    .child(div().text_size(px(text_size::SM)).text_color(t.text_muted)
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted)
                         .child("至少需要 2 个人物才能显示关系图。")));
             }
         }
@@ -29,12 +30,11 @@ impl NovelStudio {
         if let Some(p) = &self.project {
             let chars = p.characters();
             if chars.is_empty() {
-                page = page.child(
-                    div()
-                        .text_size(px(text_size::BASE))
-                        .text_color(t.text_muted)
-                        .child("暂无人物，在左侧 Explorer 新建。"),
-                );
+                page = page.child(empty_state(t, cx, "no-characters",
+                    |this, _, _| {
+                        this.show_explorer = true;
+                        this.status_msg = "在左侧 Explorer 填姓名新建人物".into();
+                    }));
             }
             let char_page = self.list_pages.get("characters").copied().unwrap_or(0);
             let (char_slice, char_win) = crate::paging::page_slice(&chars, char_page, 12);
@@ -55,25 +55,25 @@ impl NovelStudio {
                             }))
                             .child(
                                 div()
-                                    .text_size(px(text_size::LG))
+                                    .text_size(px(crate::theme::scaled_text(text_size::LG)))
                                     .text_color(t.text_primary)
                                     .child(c.name.clone()),
                             )
                             .child(
                                 div()
-                                    .text_size(px(text_size::SM))
+                                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                                     .text_color(t.text_secondary)
                                     .child(format!("{} · {}", c.identity, c.status)),
                             )
                             .child(
                                 div()
-                                    .text_size(px(text_size::SM))
+                                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                                     .text_color(t.text_muted)
                                     .child(c.personality.chars().take(60).collect::<String>()),
                             )
                             .child(
                                 div()
-                                    .text_size(px(text_size::XS))
+                                    .text_size(px(crate::theme::scaled_text(text_size::XS)))
                                     .text_color(t.text_muted)
                                     .child(format!("出场章节：{}", appearances.join("、"))),
                             ),
@@ -153,7 +153,13 @@ impl NovelStudio {
                             div()
                                 .h(px(70.0))
                                 .child(Textarea::new(&self.char_personality).h_full()),
-                        )
+                        ),
+                );
+            page = page.child(fold_header(t, cx, "characters:detail-more",
+                self.section_open("characters:detail-more"), None));
+            if self.section_open("characters:detail-more") {
+                page = page.child(
+                    card(t)
                         .child(field_label(t, "背景"))
                         .child(
                             div()
@@ -182,8 +188,13 @@ impl NovelStudio {
                             }),
                         )),
                 );
+            }
         }
-        page = page.child(self.entity_panel(t, cx));
+        page = page.child(fold_header(t, cx, "characters:entity",
+            self.section_open("characters:entity"), None));
+        if self.section_open("characters:entity") {
+            page = page.child(self.entity_panel(t, cx));
+        }
         page
     }
 
@@ -283,7 +294,7 @@ impl NovelStudio {
                         .px(px(4.0)).py(px(1.0)).rounded(px(8.0))
                         .bg(t.bg_panel).border_1().border_color(t.border)
                         .when(dim, |d| d.opacity(0.35))
-                        .text_size(px(text_size::XS)).text_color(t.text_secondary)
+                        .text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_secondary)
                         .child(if e.count > 1 {
                             format!("{}×{}", e.label, e.count)
                         } else {
@@ -316,7 +327,7 @@ impl NovelStudio {
             } else {
                 format!("{} · {} 条关系", n.group, rel_count)
             };
-            let tip = format!("{}（{}）— 拖动移动，单击打开详情", n.label, sub);
+            let tip = format!("{}（{}）— 拖动移动，双击打开详情", n.label, sub);
             graph = graph.child(
                 div()
                     .id(SharedString::from(format!("graph-node-{}", n.id)))
@@ -345,11 +356,17 @@ impl NovelStudio {
                             }
                             cx.notify();
                         }))
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                         if aggregate {
                             this.graph_state_mut("characters").toggle_collapsed(&group);
-                        } else if !this.graph_click_suppressed("characters", &node_id) {
+                        } else if this.graph_click_suppressed("characters", &node_id) {
+                            // drag tail: swallow
+                        } else if event.click_count() >= 2 {
                             this.open_character(node_id.clone(), window, cx);
+                        } else {
+                            this.graph_state_mut("characters").selected =
+                                Some(node_id.clone());
+                            this.status_msg = "已选中节点，双击打开详情".into();
                         }
                         cx.notify();
                     }))
@@ -364,12 +381,12 @@ impl NovelStudio {
             );
         }
         card(t)
-            .child(section_title(t, "人物关系图 Relation Graph（拖节点移动并保存 · 单击打开详情 · 聚合节点点击展开）"))
+            .child(section_title(t, "人物关系图 Relation Graph（拖节点移动并保存 · 双击打开详情 · 聚合节点点击展开）"))
             .child(self.graph_toolbar(
                 t, cx, "characters", &self.char_graph_search,
                 "按身份筛选", &filter_keys, "按身份折叠", &group_keys, hit_count))
             .child(graph)
-            .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                 .child(format!(
                     "共 {} 个人物 · 当前 {} 个节点（视口内渲染 {}）· {} 条结构化关系（在人物详情中增删）",
                     prep.total, prep.nodes.len(), prep.rendered, relations.len())))
@@ -392,7 +409,7 @@ impl NovelStudio {
             let rid = r.id.clone();
             col = col.child(
                 div().flex().items_center().gap(px(space::S2))
-                    .child(div().flex_1().text_size(px(text_size::SM)).text_color(t.text_secondary)
+                    .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                         .child(format!("{} —{}→ {}{}", name_of(&r.from_id), r.kind, name_of(&r.to_id),
                             if r.description.is_empty() { String::new() } else { format!("：{}", r.description) })))
                     .child(btn(t, SharedString::from(format!("del-rel-{rid}")), "删除关系", false)

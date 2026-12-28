@@ -12,24 +12,27 @@ impl NovelStudio {
             .flex()
             .flex_col()
             .gap(px(space::S4))
+            .child(page_header(t, "Knowledge Base 知识库",
+                "查术语与设定、跑检查；索引与召回等高级项在下方折叠区。"))
             .child(
-                div()
-                    .text_size(px(text_size::LG))
-                    .text_color(t.text_primary)
-                    .child("Knowledge Base 知识库"),
-            )
-            .child(
-                div()
-                    .text_size(px(text_size::SM))
-                    .text_color(t.text_secondary)
-                    .child("下表为真实文档清单与分块统计（约 800 字/块）。设定查询可用词法检索（BM25）或向量语义检索（下方 RAG 面板构建索引，Ollama embeddings），均附引用溯源；索引状态真实显示，不伪造。知识库是原稿的检索表示，不是唯一存储。"),
+                div().flex().gap(px(space::S2))
+                    .child(btn(t, "kb-goto-search", "全文搜索（Manuscript）", true).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            this.module = Module::Manuscript;
+                            cx.notify();
+                        })))
+                    .child(btn(t, "kb-goto-ai", "AI 设定查询 →", false).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            this.module = Module::Ai;
+                            cx.notify();
+                        }))),
             );
         if let Some(p) = &self.project {
             let mut table = card(t).child(
                 div()
                     .flex()
                     .gap(px(space::S3))
-                    .text_size(px(text_size::XS))
+                    .text_size(px(crate::theme::scaled_text(text_size::XS)))
                     .text_color(t.text_muted)
                     .child(div().flex_1().child("来源 Source"))
                     .child(div().w(px(90.0)).child("文档数"))
@@ -40,14 +43,18 @@ impl NovelStudio {
                     div()
                         .flex()
                         .gap(px(space::S3))
-                        .text_size(px(text_size::BASE))
+                        .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                         .text_color(t.text_primary)
                         .child(div().flex_1().child(source))
                         .child(div().w(px(90.0)).child(docs.to_string()))
                         .child(div().w(px(90.0)).child(chunks.to_string())),
                 );
             }
-            page = page.child(table);
+            page = page.child(fold_header(t, cx, "knowledge:inventory",
+                self.section_open("knowledge:inventory"), None));
+            if self.section_open("knowledge:inventory") {
+                page = page.child(table);
+            }
         }
         // ---- Glossary 术语/专名管理 + 双语一致性检查 (v0.2.0) ----
         if let Some(p) = &self.project {
@@ -56,14 +63,14 @@ impl NovelStudio {
                 .child(section_title(t, "Glossary 术语 / 专名管理（随项目隔离，存入 SQLite）"))
                 .child(
                     div()
-                        .text_size(px(text_size::SM))
+                        .text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_muted)
                         .child("点击已有术语载入表单后直接编辑（自动保存）；清空表单后填写并点「新增术语」。中文术语与英文译名必填。"),
                 );
             if terms.is_empty() {
                 glossary = glossary.child(
                     div()
-                        .text_size(px(text_size::SM))
+                        .text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_muted)
                         .child("暂无术语，在下方表单新增第一条。"),
                 );
@@ -87,7 +94,7 @@ impl NovelStudio {
                                 .flex_1()
                                 .id(SharedString::from(format!("term-row-{id}")))
                                 .cursor_pointer()
-                                .text_size(px(text_size::BASE))
+                                .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                                 .text_color(t.text_primary)
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.open_term(id.clone(), window, cx);
@@ -218,7 +225,7 @@ impl NovelStudio {
                 .child(section_title(t, "双语术语一致性检查（只报告，不自动改稿）"))
                 .child(
                     div()
-                        .text_size(px(text_size::SM))
+                        .text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_muted)
                         .child("扫描全部场景：中文正文出现术语、但英文正文未出现其英文译名（不分大小写）时列出。修改与否由你决定，检查不会改动任何正文。"),
                 )
@@ -249,14 +256,14 @@ impl NovelStudio {
                 if self.term_issues.is_empty() {
                     check = check.child(
                         div()
-                            .text_size(px(text_size::BASE))
+                            .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                             .text_color(t.text_primary)
                             .child(format!("✓ 未发现不一致（共检查 {} 条术语）", terms.len())),
                     );
                 } else {
                     check = check.child(
                         div()
-                            .text_size(px(text_size::BASE))
+                            .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                             .text_color(t.text_primary)
                             .child(format!("发现 {} 处不一致：", self.term_issues.len())),
                     );
@@ -273,12 +280,17 @@ impl NovelStudio {
                     }
                 }
             }
-            page = page.child(check);
+            page = page.child(fold_header(t, cx, "knowledge:term-check",
+                self.section_open("knowledge:term-check") || self.term_checked,
+                self.term_checked.then(|| format!("已检查：{} 处不一致", self.term_issues.len()))));
+            if self.section_open("knowledge:term-check") || self.term_checked {
+                page = page.child(check);
+            }
 
             // ---- check centre (v0.4.0, report-only) ----
             let mut centre = card(t)
                 .child(section_title(t, "Check Centre 检查中心（只报告，不自动改稿）"))
-                .child(div().text_size(px(text_size::SM)).text_color(t.text_muted).child(
+                .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted).child(
                     "本地规则检查：人物一致性（别名冲突/混用、年龄提及、已故/失踪出场、POV 未建档）、世界观冲突（重名、失效设定被引用、Confirmed 被否定、未知引用）、双语翻译质量（字数比、漏译、中文残留、数字/段落不一致、术语）。点击问题跳转到对应场景/人物/设定。"))
                 .child(div().flex().gap(px(space::S2)).flex_wrap()
                     .child(btn(t, "check-character", "人物一致性检查", false).on_click(
@@ -293,16 +305,16 @@ impl NovelStudio {
                         cx.listener(|this, _, _, cx| { this.run_check("timeline"); cx.notify(); })))
                     .child(btn(t, "check-dep", "情节依赖检查", false).on_click(
                         cx.listener(|this, _, _, cx| { this.run_check("dep"); cx.notify(); }))))
-                .child(div().text_size(px(text_size::XS)).text_color(t.text_muted).child(
+                .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted).child(
                     "每条问题可忽略一次（24 小时）/ 忽略此类（同规则+同对象）/ 标记误报；已忽略的不再报告，Settings 可查看与恢复。规则开关与阈值在 Settings。"))
                 .child(Input::new(&self.check_feedback_note));
             if self.check_ran {
                 if self.check_issues.is_empty() {
-                    centre = centre.child(div().text_size(px(text_size::BASE))
+                    centre = centre.child(div().text_size(px(crate::theme::scaled_text(text_size::BASE)))
                         .text_color(t.green)
                         .child(format!("✓ {}：未发现问题", self.check_title)));
                 } else {
-                    centre = centre.child(div().text_size(px(text_size::BASE))
+                    centre = centre.child(div().text_size(px(crate::theme::scaled_text(text_size::BASE)))
                         .text_color(t.text_primary)
                         .child(format!("{}：发现 {} 处待确认（点击跳转）",
                             self.check_title, self.check_issues.len())));
@@ -319,31 +331,23 @@ impl NovelStudio {
                 }
             }
             page = page.child(centre);
-            page = page.child(self.rag_panel(t, cx));
-            page = page.child(self.recall_panel(t, cx));
-            page = page.child(self.research_panel(t, cx));
+            page = page.child(fold_header(t, cx, "knowledge:research",
+                self.section_open("knowledge:research"), None));
+            if self.section_open("knowledge:research") {
+                page = page.child(self.research_panel(t, cx));
+            }
+            page = page.child(fold_header(t, cx, "knowledge:rag",
+                self.section_open("knowledge:rag"), None));
+            if self.section_open("knowledge:rag") {
+                page = page.child(self.rag_panel(t, cx));
+            }
+            page = page.child(fold_header(t, cx, "knowledge:recall",
+                self.section_open("knowledge:recall"), None));
+            if self.section_open("knowledge:recall") {
+                page = page.child(self.recall_panel(t, cx));
+            }
         }
-        page.child(
-            div()
-                .flex()
-                .gap(px(space::S2))
-                .child(
-                    btn(t, "kb-goto-search", "去全文搜索（Manuscript）", false).on_click(
-                        cx.listener(|this, _, _, cx| {
-                            this.module = Module::Manuscript;
-                            cx.notify();
-                        }),
-                    ),
-                )
-                .child(
-                    btn(t, "kb-goto-ai", "去 AI Assistant", false).on_click(cx.listener(
-                        |this, _, _, cx| {
-                            this.module = Module::Ai;
-                            cx.notify();
-                        },
-                    )),
-                ),
-        )
+        page
     }
 
     /// Vector RAG panel: real Ollama embeddings, incremental index by
@@ -396,7 +400,7 @@ impl NovelStudio {
             ))
             .child(
                 div()
-                    .text_size(px(text_size::SM))
+                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_secondary)
                     .child(format!(
                         "索引状态：已索引 {}/{} 个分块，{} 个待更新（增量索引，只重嵌变更内容）· 模型 {} · 维度 {}{}。向量与内容哈希存项目 SQLite，项目间隔离。",
@@ -418,13 +422,13 @@ impl NovelStudio {
             )
             .child(
                 div()
-                    .text_size(px(text_size::SM))
+                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_muted)
                     .child(last_line),
             )
             .child(
                 div()
-                    .text_size(px(text_size::SM))
+                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(if detail.indexed > 0 { t.green } else { t.amber })
                     .child(ollama_line),
             )
@@ -541,7 +545,7 @@ impl NovelStudio {
                     )
                     .child(
                         div()
-                            .text_size(px(text_size::XS))
+                            .text_size(px(crate::theme::scaled_text(text_size::XS)))
                             .text_color(t.text_muted)
                             .child(format!(
                                 "单块超时 {} 秒（AI 页可改）· 失败自动重试 {} 次",
@@ -555,7 +559,7 @@ impl NovelStudio {
             panel = panel
                 .child(
                     div()
-                        .text_size(px(text_size::SM))
+                        .text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_primary)
                         .child(format!(
                             "构建进度：已处理 {done}/{total}（{pct}%）{}",
@@ -583,7 +587,7 @@ impl NovelStudio {
         if !self.rag_status.is_empty() {
             panel = panel.child(
                 div()
-                    .text_size(px(text_size::SM))
+                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_secondary)
                     .child(self.rag_status.clone()),
             );

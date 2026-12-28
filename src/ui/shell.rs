@@ -17,7 +17,13 @@ impl NovelStudio {
             .bg(t.bg_sidebar)
             .border_r_1()
             .border_color(t.border);
-        for m in modules {
+        for (i, m) in modules.into_iter().enumerate() {
+            // v1.3.0 grouping: writing modules, then knowledge/AI/
+            // editing/professional below a quiet separator.
+            if i == 6 {
+                bar = bar.child(div().w(px(24.0)).h(px(1.0)).bg(t.border)
+                    .my(px(space::S1)));
+            }
             let active = self.module == m;
             let tip = m.label().to_string();
             bar = bar.child(
@@ -47,21 +53,21 @@ impl NovelStudio {
                         div()
                             .text_size(px(8.0))
                             .text_color(if active { t.accent } else { t.text_muted })
-                            .child(m.label().chars().take(4).collect::<String>()),
+                            .child(m.short_label()),
                     ),
             );
         }
         bar = bar.child(div().flex_1());
         // theme toggle + settings at bottom
-        let theme_label = match self.theme_pref {
-            ThemePref::Auto => "Auto",
-            ThemePref::Dark => "Dark",
-            ThemePref::Light => "Light",
+        let theme_label = match self.appearance {
+            crate::v2::Appearance::DayStudy => "日间",
+            crate::v2::Appearance::NightStudy => "夜间",
+            crate::v2::Appearance::HighContrast => "高对比",
         };
         bar.child(
             div()
                 .id("theme-toggle")
-                .tooltip(|window, cx| Tooltip::new("主题 Auto / Dark / Light").build(window, cx))
+                .tooltip(|window, cx| Tooltip::new("外观 日间书房 / 夜间书房 / 高对比").build(window, cx))
                 .w(px(44.0))
                 .py(px(space::S1))
                 .flex()
@@ -69,17 +75,18 @@ impl NovelStudio {
                 .rounded(px(radius::MD))
                 .cursor_pointer()
                 .hover(|s| s.bg(t.bg_hover))
-                .text_size(px(text_size::XS))
+                .text_size(px(crate::theme::scaled_text(text_size::XS)))
                 .text_color(t.text_secondary)
                 .on_click(cx.listener(|this, _, window, cx| {
-                    this.theme_pref = this.theme_pref.next();
+                    let next = this.appearance.next();
+                    this.set_appearance(next);
                     this.sync_component_theme(window, cx);
                     cx.notify();
                 }))
                 .child(div().flex().items_center().gap(px(3.0))
                     .child(lucide(
-                        match self.theme_pref {
-                            ThemePref::Light => include_bytes!("../../assets/icons/sun.svg") as &[u8],
+                        match self.appearance {
+                            crate::v2::Appearance::DayStudy => include_bytes!("../../assets/icons/sun.svg") as &[u8],
                             _ => include_bytes!("../../assets/icons/moon.svg") as &[u8],
                         },
                         t.text_secondary, 13.0))
@@ -190,7 +197,7 @@ impl NovelStudio {
                     }))
                     .child(
                         div()
-                            .text_size(px(text_size::SM))
+                            .text_size(px(crate::theme::scaled_text(text_size::SM)))
                             .text_color(if active {
                                 t.text_primary
                             } else {
@@ -204,7 +211,7 @@ impl NovelStudio {
                             .tooltip(move |window, cx| Tooltip::new(
                                 if pinned { "取消固定标签" } else { "固定标签（重启后恢复）" })
                                 .build(window, cx))
-                            .text_size(px(text_size::SM))
+                            .text_size(px(crate::theme::scaled_text(text_size::SM)))
                             .text_color(if pinned { t.accent } else { t.text_muted })
                             .cursor_pointer()
                             .hover(|s| s.text_color(t.accent))
@@ -223,7 +230,7 @@ impl NovelStudio {
                     .when(!pinned, |d| d.child(
                         div()
                             .id(SharedString::from(format!("tab-close-{i}")))
-                            .text_size(px(text_size::SM))
+                            .text_size(px(crate::theme::scaled_text(text_size::SM)))
                             .text_color(t.text_muted)
                             .cursor_pointer()
                             .hover(|s| s.text_color(t.red))
@@ -251,7 +258,7 @@ impl NovelStudio {
         if self.tabs.is_empty() {
             bar = bar.child(
                 div()
-                    .text_size(px(text_size::SM))
+                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_muted)
                     .child("Novel Studio — 本地优先小说创作工作站"),
             );
@@ -265,7 +272,7 @@ impl NovelStudio {
                 .rounded(px(radius::MD))
                 .cursor_pointer()
                 .hover(|s| s.bg(t.bg_hover))
-                .text_size(px(text_size::SM))
+                .text_size(px(crate::theme::scaled_text(text_size::SM)))
                 .text_color(t.text_secondary)
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.palette_open = true;
@@ -291,7 +298,7 @@ impl NovelStudio {
             .bg(t.bg_sidebar)
             .border_t_1()
             .border_color(t.border)
-            .text_size(px(text_size::XS))
+            .text_size(px(crate::theme::scaled_text(text_size::XS)))
             .text_color(t.text_secondary)
             .child(div().text_color(t.accent).child(project_name))
             .when(self.project.as_ref().is_some_and(|p| p.is_read_only()), |d| {
@@ -322,7 +329,24 @@ impl NovelStudio {
                     })
                     .child(self.save_status.clone()),
             )
-            .child(div().flex_1().child(self.status_msg.clone()))
+            .child({
+                // v2.0.0 unified feedback: kind dot + message, one
+                // language for save/check/export/backup outcomes.
+                let kind = crate::v2::classify_feedback(&self.status_msg);
+                let dot = match kind {
+                    crate::v2::FeedbackKind::Success => t.green,
+                    crate::v2::FeedbackKind::Warning => t.amber,
+                    crate::v2::FeedbackKind::Error => t.red,
+                    crate::v2::FeedbackKind::Info => t.accent,
+                };
+                div().flex_1().flex().items_center().gap(px(space::S2))
+                    .when(!self.status_msg.is_empty(), |d| d
+                        .child(div().w(px(7.0)).h(px(7.0)).rounded(px(4.0)).bg(dot))
+                        .child(self.status_msg.clone()))
+                    .when_some(self.job.as_ref().filter(|j| j.is_active()), |d, job| {
+                        d.child(div().text_color(t.accent).child(job.status_line()))
+                    })
+            })
             .when(self.last_deleted.is_some(), |d| {
                 let title = self.last_deleted.as_ref().map(|(_, t)| t.clone()).unwrap_or_default();
                 d.child(
@@ -357,6 +381,31 @@ impl NovelStudio {
                 d.child(div().text_color(t.amber).child(format!("⏰ {msg}")))
             })
             .child(model)
+            .when_some(self.update_available.clone(), |d, upd| {
+                let url = upd.url.clone();
+                let latest = upd.latest.clone();
+                let latest2 = latest.clone();
+                d.child(
+                    div()
+                        .id("update-open-download")
+                        .px(px(space::S2))
+                        .rounded(px(radius::MD))
+                        .bg(t.bg_hover)
+                        .text_color(t.accent)
+                        .cursor_pointer()
+                        .hover(|s| s.text_color(t.text_primary))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.status_msg = match crate::update::open_download_page(&url) {
+                                Ok(()) => format!(
+                                    "已打开下载页（新版本 {}）；下载后请核对 SHA256 再安装",
+                                    latest2),
+                                Err(e) => format!("打开下载页失败: {e}"),
+                            };
+                            cx.notify();
+                        }))
+                        .child(format!("⬆ 新版本 {latest} · 打开下载页")),
+                )
+            })
             .child(
                 div()
                     .id("toggle-explorer")
@@ -425,5 +474,90 @@ impl NovelStudio {
             _ => self.explorer_projects(t, cx).into_any_element(),
         } };
         col.child(body)
+    }
+}
+
+impl NovelStudio {
+    /// v2.0.0 toast overlay: ceremony feedback (export/check
+    /// completion) in one place, auto-expiring, never modal.
+    pub(crate) fn toast_overlay(&self, t: &Tokens, _cx: &mut Context<Self>) -> Div {
+        let now = store::now_secs_pub();
+        let mut col = div()
+            .absolute()
+            .right(px(space::S4))
+            .bottom(px(layout::STATUS_BAR_H + space::S3))
+            .flex()
+            .flex_col()
+            .gap(px(space::S2));
+        for toast in self.toasts.visible(now) {
+            let dot = match toast.kind {
+                crate::v2::FeedbackKind::Success => t.green,
+                crate::v2::FeedbackKind::Warning => t.amber,
+                crate::v2::FeedbackKind::Error => t.red,
+                crate::v2::FeedbackKind::Info => t.accent,
+            };
+            col = col.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(space::S2))
+                    .px(px(space::S3))
+                    .py(px(space::S2))
+                    .rounded(px(radius::MD))
+                    .bg(t.bg_card)
+                    .border_1()
+                    .border_color(t.border)
+                    .child(div().w(px(7.0)).h(px(7.0)).rounded(px(4.0)).bg(dot))
+                    .child(
+                        div()
+                            .text_size(px(crate::theme::scaled_text(text_size::SM)))
+                            .text_color(t.text_primary)
+                            .child(toast.message.clone()),
+                    ),
+            );
+        }
+        col
+    }
+
+    /// v2.0.0 progressive hint banner (dashboard): appears when
+    /// the work reaches the step, dismissible forever.
+    pub(crate) fn hint_banner(&self, t: &Tokens, cx: &mut Context<Self>) -> Div {
+        let Some(p) = &self.project else { return div() };
+        let stats = p.stats();
+        let milestones = crate::v2::Milestones {
+            chapters: stats.chapter_count,
+            scenes: stats.scene_count,
+            words: stats.total_words,
+            exported_once: self.exported_once,
+            restructured_once: self.restructured_once,
+            has_snapshot: false,
+        };
+        let Some(hint) = crate::v2::next_hint(&milestones, &self.dismissed_hints)
+        else {
+            return div();
+        };
+        let key = hint.key.to_string();
+        div()
+            .flex()
+            .items_center()
+            .gap(px(space::S3))
+            .px(px(space::S3))
+            .py(px(space::S2))
+            .rounded(px(radius::MD))
+            .bg(t.bg_hover)
+            .child(
+                div()
+                    .flex_1()
+                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
+                    .text_color(t.text_primary)
+                    .child(hint.text),
+            )
+            .child(btn(t, "hint-dismiss", "知道了", false).on_click(
+                cx.listener(move |this, _, _, cx| {
+                    this.dismissed_hints.insert(key.clone());
+                    this.persist_layout();
+                    cx.notify();
+                }),
+            ))
     }
 }

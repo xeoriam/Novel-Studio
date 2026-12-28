@@ -61,7 +61,7 @@ impl NovelStudio {
                 div().flex_1()
                     .id(SharedString::from(format!("issue-jump-{row_key}")))
                     .when(jumpable, |d| d.cursor_pointer())
-                    .text_size(px(text_size::SM)).text_color(t.text_secondary)
+                    .text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         if jumpable {
                             this.goto_issue(&jump_issue, window, cx);
@@ -92,7 +92,7 @@ impl NovelStudio {
         let cfg = &self.check_cfg;
         let mut panel = card(t)
             .child(section_title(t, "检查规则 Check Rules（按项目保存，存项目 SQLite）"))
-            .child(div().text_size(px(text_size::SM)).text_color(t.text_muted).child(
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted).child(
                 "关闭的规则在检查中心不再报告；阈值保存后立即生效。作用域：当前项目（随项目走，不同项目互不影响）。"));
         let toggles: [(&str, &str, bool); 7] = [
             ("term", "术语一致性", cfg.term_enabled),
@@ -210,15 +210,15 @@ impl NovelStudio {
     pub(crate) fn check_feedback_panel(&self, t: &Tokens, cx: &mut Context<Self>) -> Div {
         let mut panel = card(t)
             .child(section_title(t, "已忽略的检查问题 Ignored Issues（恢复后重新报告）"))
-            .child(div().text_size(px(text_size::SM)).text_color(t.text_muted).child(
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted).child(
                 "忽略一次：24 小时内不再报，过期自动恢复；忽略此类：同规则+同对象永久不再报；误报：该条具体问题永久不再报，内容变化后重新报告。反馈存当前项目 SQLite。"));
         let Some(p) = &self.project else {
-            return panel.child(div().text_size(px(text_size::SM))
+            return panel.child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
                 .text_color(t.text_muted).child("未打开项目。"));
         };
         let feedbacks = p.check_feedbacks();
         if feedbacks.is_empty() {
-            return panel.child(div().text_size(px(text_size::SM))
+            return panel.child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
                 .text_color(t.text_muted).child("暂无已忽略问题。"));
         }
         let now = store::now_secs();
@@ -235,7 +235,7 @@ impl NovelStudio {
             };
             panel = panel.child(
                 div().flex().items_center().gap(px(space::S3))
-                    .child(div().flex_1().text_size(px(text_size::SM))
+                    .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_secondary)
                         .child(format!("[{} · {}] {}{} · {} · {}",
                             rule_label(&fb.rule_id), fb.kind_label(), fb.message,

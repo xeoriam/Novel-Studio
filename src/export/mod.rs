@@ -17,6 +17,7 @@ pub(crate) mod import;
 pub(crate) mod model;
 pub(crate) mod pdf;
 pub(crate) mod project_export;
+pub(crate) mod raster;
 pub(crate) mod zip;
 
 pub use compile::{
@@ -27,3 +28,4 @@ pub use import::{parse_document_file, ImportedBook};
 pub use model::{ExportOptions, ExportPreview, ExportTemplate};
 pub use pdf::verify_pdf;
 pub use project_export::{import_document_as_project, CompileOutcome, ImportReport};
+pub use raster::{reencode_compress, svg_to_png};

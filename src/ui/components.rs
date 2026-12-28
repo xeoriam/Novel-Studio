@@ -30,13 +30,14 @@ pub(crate) fn btn(
     } else {
         (t.bg_card, t.text_primary)
     };
+    let (_, _, btn_py, _) = crate::theme::density_metrics();
     div()
         .id(id)
         .px(px(space::S3))
-        .py(px(space::S1 + 2.0))
+        .py(px(btn_py))
         .rounded(px(radius::MD))
         .bg(bg)
-        .text_size(px(text_size::SM))
+        .text_size(px(crate::theme::scaled_text(text_size::SM)))
         .text_color(fg)
         .cursor_pointer()
         .hover(|s| s.bg(t.bg_hover))
@@ -45,28 +46,63 @@ pub(crate) fn btn(
 
 pub(crate) fn section_title(t: &Tokens, text: &str) -> Div {
     div()
-        .text_size(px(text_size::XS))
+        .text_size(px(crate::theme::scaled_text(text_size::XS)))
         .text_color(t.text_muted)
         .child(text.to_uppercase())
 }
 
 pub(crate) fn field_label(t: &Tokens, text: &str) -> Div {
     div()
-        .text_size(px(text_size::XS))
+        .text_size(px(crate::theme::scaled_text(text_size::XS)))
         .text_color(t.text_secondary)
         .child(text.to_string())
 }
 
 pub(crate) fn card(t: &Tokens) -> Div {
+    let (pad, gap, _, _) = crate::theme::density_metrics();
     div()
         .bg(t.bg_card)
         .border_1()
         .border_color(t.border)
         .rounded(px(radius::LG))
-        .p(px(space::S3))
+        .p(px(pad))
         .flex()
         .flex_col()
-        .gap(px(space::S2))
+        .gap(px(gap))
+}
+
+/// v2.0.0 empty state: one human sentence + one button.
+/// `on_action` is wired by the caller (navigation / creation).
+pub(crate) fn empty_state(
+    t: &Tokens,
+    cx: &mut Context<NovelStudio>,
+    key: &'static str,
+    action: impl Fn(&mut NovelStudio, &mut Window, &mut Context<NovelStudio>) + 'static,
+) -> Div {
+    let spec = crate::v2::empty_state(key);
+    let (message, label) = match spec {
+        Some(e) => (e.message, e.action),
+        None => ("这里还是空的。", "开始"),
+    };
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(space::S3))
+        .py(px(space::S6))
+        .child(
+            div()
+                .text_size(px(crate::theme::scaled_text(text_size::BASE)))
+                .text_color(t.text_secondary)
+                .child(message),
+        )
+        .child(
+            btn(t, SharedString::from(format!("empty-{key}")), label, true)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    action(this, window, cx);
+                    cx.notify();
+                })),
+        )
 }
 
 /// Pagination bar (v0.7.0): 上一页 / 第 x/y 页 · 共 N 条 / 下一页.
@@ -91,7 +127,7 @@ pub(crate) fn pager(
                 *p = page.saturating_sub(1);
                 cx.notify();
             })))
-        .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+        .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
             .child(win.label()))
         .child(btn(t, SharedString::from(format!("pager-{key}-next")), "下一页 ›", false)
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -99,4 +135,90 @@ pub(crate) fn pager(
                 *p = (page + 1).min(total_pages.saturating_sub(1));
                 cx.notify();
             })))
+}
+
+/// Unified page header (v1.3.0 stage 4): one title size and one
+/// optional muted subtitle line on every page, so the toolbar
+/// hierarchy reads the same from page to page.
+pub(crate) fn page_header(t: &Tokens, title: &str, subtitle: &str) -> Div {
+    let mut head = div().flex().flex_col().gap(px(space::S1)).child(
+        div()
+            .text_size(px(crate::theme::scaled_text(text_size::LG)))
+            .text_color(t.text_primary)
+            .child(title.to_string()),
+    );
+    if !subtitle.is_empty() {
+        head = head.child(
+            div()
+                .text_size(px(crate::theme::scaled_text(text_size::SM)))
+                .text_color(t.text_muted)
+                .child(subtitle.to_string()),
+        );
+    }
+    head
+}
+
+/// Fold header for a registered presentation section (v1.3.0):
+/// `▸ 标题 · 提示` while folded, `▾ 标题` while open. Clicking
+/// toggles and persists via layout.json. The section content is
+/// rendered by the caller only when `section_open(key)`.
+/// `active_note` (e.g. "3 处问题") replaces the hint so folded
+/// sections with live state never hide it silently.
+pub(crate) fn fold_header(
+    t: &Tokens,
+    cx: &mut Context<NovelStudio>,
+    key: &'static str,
+    open: bool,
+    active_note: Option<String>,
+) -> Stateful<Div> {
+    let spec = crate::presentation::spec(key);
+    let title = spec.map(|s| s.title).unwrap_or(key);
+    let hint = active_note
+        .unwrap_or_else(|| spec.map(|s| s.hint.to_string()).unwrap_or_default());
+    // v2.0.0 fold-noise reduction: no card fill/border, smaller
+    // type and padding; the header reads as a quiet row, not a
+    // panel. Sections and palette reachability are unchanged.
+    div()
+        .id(SharedString::from(format!("fold-{key}")))
+        .flex()
+        .items_center()
+        .gap(px(space::S2))
+        .px(px(space::S2))
+        .py(px(space::S1))
+        .rounded(px(radius::SM))
+        .cursor_pointer()
+        .hover(|s| s.bg(t.bg_hover))
+        .tooltip(move |window, cx| {
+            Tooltip::new(if open { "折叠此区（状态会被记住）" } else { "展开此区（状态会被记住）" })
+                .build(window, cx)
+        })
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.toggle_section(key);
+            cx.notify();
+        }))
+        .child(
+            div()
+                .text_size(px(crate::theme::scaled_text(text_size::SM)))
+                .text_color(t.accent)
+                .child(if open { "▾" } else { "▸" }),
+        )
+        .child(
+            div()
+                .text_size(px(crate::theme::scaled_text(text_size::XS)))
+                .text_color(t.text_secondary)
+                .child(title),
+        )
+        .child(
+            div()
+                .flex_1()
+                .text_size(px(crate::theme::scaled_text(text_size::XS)))
+                .text_color(t.text_muted)
+                .child(hint),
+        )
+        .child(
+            div()
+                .text_size(px(crate::theme::scaled_text(text_size::XS)))
+                .text_color(t.text_muted)
+                .child(if open { "折叠" } else { "展开" }),
+        )
 }

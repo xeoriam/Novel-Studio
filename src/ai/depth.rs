@@ -251,47 +251,109 @@ pub fn parse_remote_response(payload: &str) -> Result<String> {
     Ok(text)
 }
 
-/// Generate via the remote endpoint. Hard refusals: disabled,
-/// unconfigured, https (this build has no TLS stack; sending a
-/// key over plaintext to a public https endpoint by downgrading
-/// would be worse than refusing — use a local/LAN http gateway
-/// or Ollama). The key travels only in the Authorization header.
+/// Generate via the remote endpoint. Hard refusals: disabled
+/// or unconfigured (default OFF, never networks unconfigured).
+/// v2.0.0: https runs over rustls with webpki root
+/// verification — never downgraded to plaintext. The key
+/// travels only in the Authorization header.
 pub fn generate_remote(cfg: &RemoteConfig, prompt: &str,
                        temperature: f64, timeout_secs: u64) -> Result<String> {
     anyhow::ensure!(cfg.enabled,
         "远程端点默认关闭且未显式开启，未联网（隐私保护）");
     cfg.validate()?;
-    anyhow::ensure!(!cfg.base_url.starts_with("https://"),
-        "本版无 TLS 栈，https 远程端点不可用（不会降级明文发送密钥）；请用本机/局域网 http 网关或 Ollama");
     use std::io::{Read, Write};
+    use std::net::ToSocketAddrs;
+    let https = cfg.base_url.starts_with("https://");
     let base = cfg.base_url.trim_end_matches('/');
-    let authority = base.trim_start_matches("http://");
+    let authority = base
+        .trim_start_matches("https://")
+        .trim_start_matches("http://");
     let (hostport, path_prefix) = match authority.find('/') {
         Some(i) => (&authority[..i], &authority[i..]),
         None => (authority, ""),
     };
+    let (host, port) = match hostport.rsplit_once(':') {
+        Some((h, p)) if p.chars().all(|c| c.is_ascii_digit()) => {
+            (h.to_string(), p.parse::<u16>().unwrap_or(if https { 443 } else { 80 }))
+        }
+        _ => (hostport.to_string(), if https { 443 } else { 80 }),
+    };
     let body = remote_request_body(cfg, prompt, temperature);
-    let mut stream = std::net::TcpStream::connect_timeout(
-        &hostport.parse().map_err(|_| anyhow::anyhow!(
-            "远程端点地址无效（需 host:port）: {hostport}"))?,
-        std::time::Duration::from_secs(5))?;
-    stream.set_read_timeout(Some(std::time::Duration::from_secs(
-        timeout_secs.max(1))))?;
     let auth = if cfg.api_key.is_empty() { String::new() }
         else { format!("Authorization: Bearer {}\r\n", cfg.api_key) };
     let req = format!(
         "POST {path_prefix}/chat/completions HTTP/1.1\r\nHost: {hostport}\r\n\
          Content-Type: application/json\r\n{auth}Content-Length: {}\r\n\
          Connection: close\r\n\r\n{body}", body.len());
-    stream.write_all(req.as_bytes())?;
+    let addr = (host.as_str(), port)
+        .to_socket_addrs()
+        .map_err(|e| anyhow::anyhow!("远程端点地址无效（{hostport}）: {e}"))?
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("远程端点地址无效（{hostport}）"))?;
+    let mut tcp = std::net::TcpStream::connect_timeout(
+        &addr, std::time::Duration::from_secs(5))?;
+    tcp.set_read_timeout(Some(std::time::Duration::from_secs(
+        timeout_secs.max(1))))?;
     let mut resp = String::new();
-    stream.read_to_string(&mut resp)?;
+    if https {
+        let roots = rustls::RootCertStore {
+            roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+        };
+        let config = rustls::ClientConfig::builder()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        let server_name = rustls::pki_types::ServerName::try_from(host.clone())
+            .map_err(|_| anyhow::anyhow!("远程端点主机名无效（TLS）: {host}"))?;
+        let conn = rustls::ClientConnection::new(
+            std::sync::Arc::new(config), server_name)
+            .map_err(|e| anyhow::anyhow!("TLS 连接建立失败: {e}"))?;
+        let mut tls = rustls::StreamOwned::new(conn, tcp);
+        tls.write_all(req.as_bytes())
+            .map_err(|e| anyhow::anyhow!("TLS 发送失败: {e}"))?;
+        tls.read_to_string(&mut resp)
+            .map_err(|e| anyhow::anyhow!("TLS 读取失败: {e}"))?;
+    } else {
+        tcp.write_all(req.as_bytes())?;
+        tcp.read_to_string(&mut resp)?;
+    }
     let pos = resp.find("\r\n\r\n")
         .ok_or_else(|| anyhow::anyhow!("远程端点响应格式异常"))?;
     let (head, payload) = resp.split_at(pos + 4);
     anyhow::ensure!(head.contains(" 200"),
         "远程端点 HTTP 错误: {}", head.lines().next().unwrap_or(""));
-    parse_remote_response(payload)
+    let payload = if head.to_lowercase().contains("transfer-encoding: chunked") {
+        dechunk(payload)
+    } else {
+        payload.to_string()
+    };
+    parse_remote_response(&payload)
+}
+
+/// Minimal HTTP chunked-transfer decoder (https endpoints
+/// commonly chunk). Malformed chunks stop decoding and keep
+/// what was decoded; JSON parse then reports the real error.
+pub fn dechunk(payload: &str) -> String {
+    let mut out = String::new();
+    let mut rest = payload;
+    loop {
+        let Some(nl) = rest.find("\r\n") else { break };
+        let size_str = rest[..nl].trim();
+        let Ok(size) = usize::from_str_radix(size_str, 16) else { break };
+        if size == 0 {
+            break;
+        }
+        let start = nl + 2;
+        if rest.len() < start + size {
+            out.push_str(&rest[start..]);
+            break;
+        }
+        out.push_str(&rest[start..start + size]);
+        rest = &rest[start + size..];
+        if let Some(stripped) = rest.strip_prefix("\r\n") {
+            rest = stripped;
+        }
+    }
+    out
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1336,11 +1398,13 @@ mod tests {
                 .unwrap().permissions().mode();
             assert_eq!(mode & 0o777, 0o600);
         }
-        // https refused (no TLS, no plaintext downgrade)
-        let https = RemoteConfig { base_url: "https://example.com/v1".into(),
-            ..cfg.clone() };
-        assert!(generate_remote(&https, "hi", 0.7, 5).unwrap_err()
-            .to_string().contains("TLS"));
+        // v2.0.0 https via rustls: an unresolvable host fails
+        // before any plaintext is sent; chunked decoding works.
+        let https = RemoteConfig {
+            base_url: "https://invalid.invalid/v1".into(), ..cfg.clone() };
+        assert!(generate_remote(&https, "hi", 0.7, 5).is_err());
+        assert_eq!(dechunk("5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n"),
+                   "hello world");
         // failure taxonomy + copyable fixes
         assert_eq!(classify_ai_failure("connection refused"), AiFailureKind::NotConnected);
         assert_eq!(classify_ai_failure("model 'x' not found"), AiFailureKind::ModelMissing);

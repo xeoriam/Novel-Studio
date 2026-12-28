@@ -2,6 +2,42 @@
 //! No hardcoded colors in business components: everything goes through `Tokens`.
 
 use gpui::{Hsla, rgb};
+use std::sync::atomic::{AtomicU32, Ordering};
+
+/// v2.0.0 whole-UI font scale (a11y ui_scale 0.8..=2.0),
+/// stored as milli-units. Set once per render from settings;
+/// every `text_size` token call site goes through
+/// `scaled_text`, so the scale finally covers the whole UI
+/// (v1.x only scaled the Professional page). Editor body size
+/// is an independent setting and does not use these tokens.
+static UI_SCALE_MILLI: AtomicU32 = AtomicU32::new(1000);
+pub fn set_ui_scale(scale: f32) {
+    UI_SCALE_MILLI.store((scale.clamp(0.8, 2.0) * 1000.0) as u32, Ordering::Relaxed);
+}
+pub fn ui_scale() -> f32 {
+    UI_SCALE_MILLI.load(Ordering::Relaxed) as f32 / 1000.0
+}
+pub fn scaled_text(base: f32) -> f32 {
+    (base * ui_scale()).round().max(8.0)
+}
+
+/// v2.0.0 density (0 comfort / 1 standard / 2 compact),
+/// lists and cards only.
+static DENSITY: AtomicU32 = AtomicU32::new(0);
+pub fn set_density(d: crate::v2::Density) {
+    DENSITY.store(match d {
+        crate::v2::Density::Comfort => 0,
+        crate::v2::Density::Standard => 1,
+        crate::v2::Density::Compact => 2,
+    }, Ordering::Relaxed);
+}
+pub fn density_metrics() -> (f32, f32, f32, f32) {
+    match DENSITY.load(Ordering::Relaxed) {
+        1 => crate::v2::Density::Standard.metrics(),
+        2 => crate::v2::Density::Compact.metrics(),
+        _ => crate::v2::Density::Comfort.metrics(),
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ThemeKind {
@@ -126,9 +162,39 @@ impl Tokens {
     }
 
     pub fn of(kind: ThemeKind) -> Self {
+        // v2.0.0: modern theme retired; legacy kinds map onto
+        // the converged appearances.
         match kind {
-            ThemeKind::Dark => Self::dark(),
-            ThemeKind::Light => Self::light(),
+            ThemeKind::Dark => Self::desk(crate::nocturne::DeskTheme::MidnightStudy),
+            ThemeKind::Light => Self::day_study(),
+        }
+    }
+
+    /// v2.0.0 default appearance: 日间书房 (paper/wood/metal/ink).
+    pub fn day_study() -> Self {
+        let p = &crate::v2::DAY_PALETTE;
+        Self {
+            bg_app: rgb(p.bg_app).into(), bg_sidebar: rgb(p.bg_sidebar).into(),
+            bg_panel: rgb(p.bg_panel).into(), bg_card: rgb(p.bg_card).into(),
+            bg_hover: rgb(p.bg_hover).into(), border: rgb(p.border).into(),
+            text_primary: rgb(p.text_primary).into(),
+            text_secondary: rgb(p.text_secondary).into(),
+            text_muted: rgb(p.text_muted).into(), accent: rgb(p.accent).into(),
+            green: rgb(p.green).into(), amber: rgb(p.amber).into(),
+            red: rgb(p.red).into(), blue: rgb(p.blue).into(),
+            gray: rgb(p.gray).into(),
+        }
+    }
+
+    pub fn appearance(a: crate::v2::Appearance) -> Self {
+        match a {
+            crate::v2::Appearance::DayStudy => Self::day_study(),
+            crate::v2::Appearance::NightStudy => {
+                Self::desk(crate::nocturne::DeskTheme::MidnightStudy)
+            }
+            crate::v2::Appearance::HighContrast => {
+                Self::high_contrast(ThemeKind::Dark)
+            }
         }
     }
 }
@@ -184,28 +250,9 @@ pub mod font {
 /// WCAG ratios and tests assert every pair ≥ 4.5:1. Keep in sync
 /// when tokens change — the audit test is the guard.
 pub fn audit_pairs() -> Vec<(&'static str, Vec<(&'static str, u32, u32)>)> {
-    let dark = vec![
-        ("primary on app", 0xe5e7eb, 0x17191f),
-        ("primary on panel", 0xe5e7eb, 0x20232b),
-        ("primary on card", 0xe5e7eb, 0x272b35),
-        ("secondary on app", 0xa0a6b4, 0x17191f),
-        ("secondary on card", 0xa0a6b4, 0x272b35),
-        ("muted on app", 0x8b93a5, 0x17191f),
-        ("muted on card", 0x8b93a5, 0x272b35),
-        ("accent on app", 0x9288e8, 0x17191f),
-        ("accent on card", 0x9288e8, 0x272b35),
-    ];
-    let light = vec![
-        ("primary on app", 0x20232b, 0xf4f5f7),
-        ("primary on panel", 0x20232b, 0xffffff),
-        ("primary on card", 0x20232b, 0xf8f9fb),
-        ("secondary on app", 0x4c5361, 0xf4f5f7),
-        ("secondary on card", 0x4c5361, 0xf8f9fb),
-        ("muted on app", 0x646c7a, 0xf4f5f7),
-        ("muted on card", 0x646c7a, 0xf8f9fb),
-        ("accent on app", 0x695bd4, 0xf4f5f7),
-        ("accent on card", 0x695bd4, 0xf8f9fb),
-    ];
+    // v2.0.0: modern dark/light retired; audit covers the
+    // converged appearances (day / night via desk / high contrast).
+    let day = crate::v2::day_audit_pairs();
     let hc_dark = vec![
         ("primary on app", 0xffffff, 0x000000),
         ("secondary on card", 0xe8e8e8, 0x1a1a1a),
@@ -219,7 +266,7 @@ pub fn audit_pairs() -> Vec<(&'static str, Vec<(&'static str, u32, u32)>)> {
         ("accent on app", 0x3d2bb3, 0xffffff),
     ];
     let mut out: Vec<(&'static str, Vec<(&'static str, u32, u32)>)> = vec![
-        ("dark", dark), ("light", light),
+        ("day-study 日间书房", day),
         ("high-contrast dark", hc_dark), ("high-contrast light", hc_light)];
     // v1.1.0: desk themes x papers (labels leaked once, bounded set)
     for (theme, pairs) in crate::nocturne::desk_audit_pairs() {

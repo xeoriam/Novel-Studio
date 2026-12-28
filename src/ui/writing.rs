@@ -324,10 +324,12 @@ impl NovelStudio {
             "templates" => {
                 self.module = Module::Dashboard;
                 self.writing.show_templates = true;
+                self.open_section("dashboard:templates");
             }
             "reports" => {
                 self.module = Module::Dashboard;
                 self.writing.show_reports = true;
+                self.open_section("dashboard:reports");
             }
             "dashboard" => self.module = Module::Dashboard,
             "manuscript" => self.module = Module::Manuscript,
@@ -452,7 +454,7 @@ impl NovelStudio {
                     })));
         }
         col = col.child(bar).child(
-            div().text_size(px(text_size::XS)).text_color(t.text_muted).child(
+            div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted).child(
                 "双击卡片进正文；卡片「分屏」在分屏打开；网格模式拖拽改序与正文树/大纲/导出同步且可撤销。状态以图标+文字标注，颜色不单独承载信息。"));
         if self.writing.cork_freeform {
             // Freeform board: absolutely positioned cards + nudge pad.
@@ -466,6 +468,7 @@ impl NovelStudio {
             for card in &cards {
                 let (x, y) = pos_of.get(&card.scene_id).copied().unwrap_or((0.0, 0.0));
                 let sid = card.scene_id.clone();
+                let sid_down = sid.clone();
                 let selected = self.writing.cork_selected.as_deref() == Some(sid.as_str());
                 board = board.child(
                     div().absolute().left(px(x)).top(px(y)).w(px(230.0))
@@ -473,14 +476,26 @@ impl NovelStudio {
                         .p(px(space::S2)).rounded(px(radius::MD))
                         .bg(t.bg_card).border_1()
                         .border_color(if selected { t.accent } else { t.border })
-                        .cursor_pointer()
+                        .cursor_grab()
+                        .on_mouse_down(MouseButton::Left, cx.listener(
+                            move |this, event: &MouseDownEvent, _, cx| {
+                                // v2.0.0 true pixel drag (staged
+                                // until 提交布局, semantics unchanged)
+                                this.writing.cork_selected = Some(sid_down.clone());
+                                this.freeform_drag = Some(crate::v2::CardDrag::new(
+                                    sid_down.clone(),
+                                    (event.position.x.as_f32(),
+                                     event.position.y.as_f32()),
+                                    (x, y)));
+                                cx.notify();
+                            }))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.writing.cork_selected = Some(sid.clone());
                             cx.notify();
                         }))
-                        .child(div().text_size(px(text_size::SM)).text_color(t.text_primary)
+                        .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_primary)
                             .child(card.title.clone()))
-                        .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                        .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                             .child(format!("{} · {} 字 · POV {}",
                                 store::status_badge(&card.status), card.words,
                                 if card.pov.is_empty() { "—" } else { &card.pov }))),
@@ -493,8 +508,8 @@ impl NovelStudio {
                 let title = cards.iter().find(|c| c.scene_id == sel)
                     .map(|c| c.title.clone()).unwrap_or_default();
                 let mut pad = div().flex().items_center().gap(px(space::S2))
-                    .child(div().text_size(px(text_size::SM)).text_color(t.text_secondary)
-                        .child(format!("移动卡片「{title}」（未提交不改顺序）：")));
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
+                        .child(format!("移动卡片「{title}」（拖拽或方向按钮，未提交不改顺序）：")));
                 for (label, dx, dy) in [("←", -260.0, 0.0), ("→", 260.0, 0.0),
                                         ("↑", 0.0, -180.0), ("↓", 0.0, 180.0)] {
                     let sel2 = sel.clone();
@@ -509,8 +524,8 @@ impl NovelStudio {
                 }
                 col = col.child(pad);
             } else {
-                col = col.child(div().text_size(px(text_size::SM)).text_color(t.text_muted)
-                    .child("点选一张卡，再用方向按钮自由摆放。"));
+                col = col.child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted)
+                    .child("拖卡片自由摆放（未提交不改顺序），或点选后用方向按钮微移。"));
             }
             return col;
         }
@@ -560,7 +575,7 @@ impl NovelStudio {
                             }
                             cx.notify();
                         }))
-                        .text_size(px(text_size::BASE)).text_color(t.text_primary)
+                        .text_size(px(crate::theme::scaled_text(text_size::BASE))).text_color(t.text_primary)
                         .child(format!("第{}章 {}（{} 张卡，拖章节标题改章序）",
                             ci + 1, ch.title, ch_cards.len()))),
             );
@@ -617,7 +632,7 @@ impl NovelStudio {
                             cx.notify();
                         }))
                         .child(div().flex().items_center().gap(px(space::S2))
-                            .child(div().flex_1().text_size(px(text_size::BASE))
+                            .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::BASE)))
                                 .text_color(t.text_primary).child(card.title.clone()))
                             .child(btn(t,
                                 SharedString::from(format!("cork-split-{}", card.scene_id)),
@@ -629,13 +644,13 @@ impl NovelStudio {
                                         title2.clone(), "zh", window, cx);
                                 }))));
                     if show_synopsis {
-                        el = el.child(div().text_size(px(text_size::SM))
+                        el = el.child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
                             .text_color(t.text_secondary).child(
                                 if card.synopsis.is_empty() {
                                     "（暂无摘要，在 Inspector 元数据填写）".to_string()
                                 } else { card.synopsis.clone() }));
                     }
-                    el = el.child(div().text_size(px(text_size::XS))
+                    el = el.child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
                         .text_color(t.text_muted).child(format!(
                             "{} · {} 字 · POV {} · 标签 {}",
                             store::status_badge(&card.status), card.words,
@@ -648,7 +663,7 @@ impl NovelStudio {
             col = col.child(group);
         }
         if cards.is_empty() {
-            col = col.child(div().text_size(px(text_size::SM)).text_color(t.text_muted)
+            col = col.child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted)
                 .child("没有符合过滤条件的场景卡。"));
         }
         col
@@ -687,7 +702,7 @@ impl NovelStudio {
                     }))),
         );
         for result in &self.writing.scriv_results {
-            col = col.child(div().text_size(px(text_size::XS))
+            col = col.child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
                 .text_color(if result.starts_with('✓') { t.green } else { t.red })
                 .child(result.clone()));
         }
@@ -709,7 +724,7 @@ impl NovelStudio {
                             }
                             cx.notify();
                         })))
-                    .child(div().flex_1().text_size(px(text_size::SM))
+                    .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_primary)
                         .child(format!("{} › {} · {} 字", seg.chapter_title, seg.title, words)))
                     .child(btn(t, SharedString::from(format!("scriv-open-{i}")),
@@ -723,7 +738,7 @@ impl NovelStudio {
             if !seg.collapsed {
                 block = block.child(
                     div().h(px(220.0)).font_family(font::EDITOR_CJK)
-                        .text_size(px(text_size::EDITOR))
+                        .text_size(px(crate::theme::scaled_text(text_size::EDITOR)))
                         .child(Textarea::new(&seg.editor).h_full()),
                 );
             }
@@ -816,7 +831,7 @@ impl NovelStudio {
                     }
                     cx.notify();
                 })))
-            .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                 .child(format!("本次会话 {done} / {goal} 字（{pct:.0}%）")))
             .child(btn(t, "focus-ref", if self.writing.focus_show_ref {
                 "参考栏：开" } else { "参考栏：关" }, self.writing.focus_show_ref)
@@ -877,7 +892,7 @@ impl NovelStudio {
             pane = pane.child(
                 div().flex_1().relative().overflow_hidden().w_full()
                     .font_family(font::EDITOR_CJK)
-                    .text_size(px(text_size::EDITOR))
+                    .text_size(px(crate::theme::scaled_text(text_size::EDITOR)))
                     .when(self.desk_enabled(), |d| {
                         d.bg(rgb(self.paper_bg())).rounded(px(radius::MD))
                             .border_1().border_color(t.border)
@@ -895,7 +910,7 @@ impl NovelStudio {
             let text = self.body_split.read(cx).value().to_string();
             pane = pane.child(div().flex_1().id("split-ref-scroll").overflow_y_scroll()
                 .p(px(space::S3)).rounded(px(radius::MD)).bg(t.bg_sidebar)
-                .text_size(px(text_size::BASE)).text_color(t.text_secondary)
+                .text_size(px(crate::theme::scaled_text(text_size::BASE))).text_color(t.text_secondary)
                 .child(if text.is_empty() { "（空）".to_string() } else { text }));
         }
         pane
@@ -944,7 +959,7 @@ impl NovelStudio {
             templates.len().saturating_sub(1))).cloned();
         let mut panel = card(t)
             .child(section_title(t, "模板库 Templates（R-05）"))
-            .child(div().text_size(px(text_size::XS)).text_color(t.text_muted).child(
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted).child(
                 "项目模板一键建新项目（自动生成章节/场景/元数据/标签/卡片）；结构/卡模板应用到当前项目；可把当前项目结构存为自定义模板并导出/导入为版本化 JSON 文件。"));
         let mut kind_bar = div().flex().gap(px(space::S2));
         for (i, label) in kinds.iter().enumerate() {
@@ -959,7 +974,7 @@ impl NovelStudio {
         }
         panel = panel.child(kind_bar);
         if templates.is_empty() {
-            panel = panel.child(div().text_size(px(text_size::SM)).text_color(t.text_muted)
+            panel = panel.child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted)
                 .child("暂无自定义模板：在下方命名后点「把当前项目结构存为模板」。"));
         }
         for (i, tpl) in templates.iter().enumerate() {
@@ -968,7 +983,7 @@ impl NovelStudio {
                     .px(px(space::S2)).py(px(space::S1)).rounded(px(radius::SM))
                     .cursor_pointer().hover(|s| s.bg(t.bg_hover))
                     .bg(if i == self.writing.tpl_selected { t.bg_hover } else { t.bg_card })
-                    .text_size(px(text_size::SM)).text_color(t.text_primary)
+                    .text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_primary)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.writing.tpl_selected = i;
                         cx.notify();
@@ -1143,21 +1158,21 @@ impl NovelStudio {
                         this.export_current_report("pdf"); cx.notify();
                     }))));
         if let Some(table) = &self.writing.report_table {
-            panel = panel.child(div().text_size(px(text_size::SM))
+            panel = panel.child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
                 .text_color(t.text_primary).child(table.title.clone()));
-            panel = panel.child(div().text_size(px(text_size::XS))
+            panel = panel.child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
                 .text_color(t.text_muted).child(table.headers.join(" | ")));
             for row in table.rows.iter().take(30) {
-                panel = panel.child(div().text_size(px(text_size::XS))
+                panel = panel.child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
                     .text_color(t.text_secondary).child(row.join(" | ")));
             }
             if table.rows.len() > 30 {
-                panel = panel.child(div().text_size(px(text_size::XS))
+                panel = panel.child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
                     .text_color(t.text_muted)
                     .child(format!("…共 {} 行，导出文件含全部", table.rows.len())));
             }
             for note in &table.notes {
-                panel = panel.child(div().text_size(px(text_size::XS))
+                panel = panel.child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
                     .text_color(t.amber).child(note.clone()));
             }
         }
@@ -1237,7 +1252,7 @@ impl NovelStudio {
                         (bm.id.clone(), bm.start, bm.end, bm.stale);
                     panel = panel.child(
                         div().flex().items_center().gap(px(space::S2))
-                            .child(div().flex_1().text_size(px(text_size::SM))
+                            .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                                 .text_color(if stale { t.amber } else { t.text_secondary })
                                 .child(format!("🔖 {}{}", bm.label,
                                     if stale { "（⚠ 偏移失效）" } else { "" })))
@@ -1278,10 +1293,10 @@ impl NovelStudio {
             p.backup_reminder(self.writing.backup_reminder_days, store::now_secs_pub()));
         let mut panel = card(t)
             .child(section_title(t, "数据安全进阶（R-33）"))
-            .child(div().text_size(px(text_size::XS)).text_color(t.text_muted).child(
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted).child(
                 "加密备份：Argon2id 派生密钥 + ChaCha20-Poly1305 加密，密码只在内存、不落盘不入日志；错误密码/损坏包拒绝且不覆盖现有项目。恢复演练把最近备份解到临时目录校验+只读打开后自动清理。"));
         if let Some(msg) = reminder {
-            panel = panel.child(div().text_size(px(text_size::SM))
+            panel = panel.child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
                 .text_color(t.amber).child(format!("⏰ {msg}")));
         }
         panel = panel
@@ -1332,7 +1347,7 @@ impl NovelStudio {
                         cx.notify();
                     }))));
         if !self.writing.drill_result.is_empty() {
-            panel = panel.child(div().text_size(px(text_size::SM))
+            panel = panel.child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
                 .text_color(t.text_secondary).child(self.writing.drill_result.clone()));
         }
         // Archive list: every project can be archived/restored.
@@ -1343,7 +1358,7 @@ impl NovelStudio {
             let is_current = self.project.as_ref().map(|p| p.dir == dir).unwrap_or(false);
             panel = panel.child(
                 div().flex().items_center().gap(px(space::S2))
-                    .child(div().flex_1().text_size(px(text_size::SM))
+                    .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_secondary)
                         .child(format!("{}{}{}", info.meta.name,
                             if archived { "（已归档）" } else { "" },

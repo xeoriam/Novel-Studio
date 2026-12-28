@@ -11,6 +11,87 @@
    无头环境测不了，**任何自动化绿灯都不等于这一层通过**（v0.5.0 教训：
    Xvfb 冒烟只验了进程不崩，没验窗口显示，Wayland 特性缺失漏到了用户真机）。
 
+## v2.1.0 自动更新提醒
+
+- 打开时后台 GET 版本信息（src/update.rs）：默认源 GitHub
+  Releases API（xeoriam/Novel-Studio），兼容 version.json
+  清单；有新版 toast + 状态栏「打开下载页」；失败/超时/
+  私有仓库 404 静默；开关默认开可关（layout.json
+  update_auto_check/update_url/update_dismissed_version）；
+  只提醒不自动下载安装，SHA256 路径保留。
+- 单测 7 项：清单/GitHub 两种载荷、无效载荷、https 与
+  无凭据 URL 规则、跳过此版、重定向、回环 HTTP 服务器
+  真 GET + 404 形状。私有仓库真实 404 未联网实测（按
+  GitHub 未认证行为与本地 404 单测推定，自动路径静默）。
+- 本轮实测（2026-12-29）：cargo test 251 passed / 8 ignored
+  （基线 244，新增 7）；release --version 2.1.0；
+  --check-update version.json 正确报已是最新；
+  ci-checks 30/30、smoke 19/19、bench 四档预算内；
+  --contrast-audit 288 对全过；--doctor 无严重问题。
+  临时 HOME 安装实测见交付记录。待真机：新版提醒观感、
+  打开下载页、关开关后不联网。
+
+## v2.0.0 大版本（阶段 0–5 整档）
+
+工程指导 docs/V2.0.0-工程指导.md；真机验收卡
+docs/V2-真机验收卡.md（约 30 分钟编号回报，截图基线须真机
+生成并人工确认，复刻预览不是基线；本轮无真机，未假造）。
+
+落地（代码+单测）：
+
+- 阶段1：ViewMemory 选中场景跨视图/重启恢复（layout.json
+  可选字段）；折叠头弱化；空状态组件（一句人话+一按钮，
+  注册表 10 项，已接无项目/无人物/无时间线等主要页）；
+  统一反馈 toast 队列+状态栏色点；Inspector 当前场景卡；
+  渐进揭示三提示可关闭持久化。
+- 阶段2：Appearance 日间/夜间/高对比，现代主题退役迁移
+  （migrate_appearance 全组合单测），旧 theme 字段兼容写回；
+  材质/语义色/密度/动效/排版 token；日间色板对比度单测。
+- 阶段3：编辑器探针保守路线（保留 Textarea+指示增强，理由
+  见指导文件）；SmartType 中文正文补全；图谱 Tab/Alt+方向键/
+  双击打开/大图折叠；Freeform 像素拖拽；Beat 平移缩放；
+  音效真实录音不变。
+- 阶段4：Compile 预览标注；DOCX PAGEREF/STYLEREF、ODT
+  index/chapter 域（模板单测断言）；图片 compress 重编码
+  （只保留更小）；关系图/Folio PNG（resvg，单测 IHDR）；
+  远程 https rustls+webpki 校验+chunked 解码（单测）；
+  全部检查真后台线程；术语英文词形+词边界。
+- 阶段5：字号缩放覆盖 text_size token（375 处调用机械替换，
+  正文独立字号除外）；AppImage/Flatpak 尝试记录见
+  DISTRIBUTION.md；clippy 未安装、fmt 现状见下。
+
+诚实降级（不冒充完成）：
+
+- 编译仍在 UI 线程同步执行：JobState/进度/取消/toast 已接，
+  大项目编译可能卡界面；真后台化待办（写路径锁语义需设计）。
+- 视图滚动偏移为逻辑层（ViewMemory 已备，未接 GPUI 滚动
+  容器）；每页折叠计数为逻辑层，未在页眉展示。
+- SmartType 仅中文正文；英文/剧本模式未接 UI。
+- Inspector 伏笔/目标字数未接真实数据（空字段自动省略）。
+- 渐进提示 has_snapshot 未接真实快照状态，可能对已有快照
+  用户多提示一次（可关闭）。
+- 图谱 Tab 与输入框焦点冲突、200% 字号遮挡、fcitx5、
+  Wayland 窗口、音效听感：待真机验收卡。
+- PNG 光栅文字依赖系统字体，缺 CJK 字体可能缺字。
+- 检查后台线程只读句柄打开失败时错误原因不透传（空结果）。
+- 本轮实测（2026-12-29）：cargo test 244 passed / 8 ignored
+  （基线 228）；release 构建成功（72MB，117 warnings 含既有）；
+  Wayland 证据 cargo tree gpui_platform wayland+x11、二进制
+  Wayland 字符串 111 处、ldd libxcb/libxkbcommon 齐；
+  ci-checks 30/30、smoke 19/19（Xvfb 进程层，非真机）、
+  bench 全过（四档预算内）；--contrast-audit 288 对全过；
+  --doctor 无严重问题。AppImage：AppDir 组装验证通过，
+  无 appimagetool 未生成 .AppImage（脚本 exit 3 如实报错）；
+  Flatpak 无 flatpak-builder/flatpak，未产出。临时 HOME
+  实测：install 成功 → --version 2.0.0 → --doctor 无严重
+  问题 → uninstall 后二进制移除、~/NovelStudio 用户数据
+  文件原样保留。
+- fmt/clippy 现状（2026-12-29 实测）：rustfmt 1.11 已装，
+  `cargo fmt --check` 报 2736 处 diff（既有手写风格与 rustfmt
+  默认风格长期不一致，非本轮引入；未大面积重排以免掩盖本轮
+  diff）；clippy 未安装（`cargo clippy` 明确报错需
+  `rustup component add clippy`），未跑。
+
 ## 固定测试数据：示例项目《雾港来信》
 
 所有冒烟/回归都以首次启动自动创建的示例项目为固定数据（隔离目录：
@@ -385,3 +466,36 @@ bash scripts/screenshot.sh                   # 截图对比（无基线退出 2�
       单击打开详情不被拖动误触发；世界观/情节图同验
 - [ ] fcitx5 中文输入（组合/上屏/候选窗）与满版纸面、图谱搜索框不冲突
 - [ ] 只读第二实例：图谱拖动位置只写 layout.json，不写项目库；正文编辑仍被拒
+
+## v1.3.0 呈现收敛真机回归（阶段4）
+
+> 开发环境已验（2026-12-28）：cargo test 228 passed / 8 ignored
+> （v1.2.0 为 222，新增 presentation 6：注册表键唯一/页面齐全、
+> 49 区默认折叠、未知键永不隐藏、toggle/open、过期键清理、
+> layout.json 往返+旧配置兼容、命令面板搜索）；release 构建
+> --version 1.3.0；--contrast-audit 290 对全过；ci-checks 30/30
+> （含 Wayland 特性证据 gpui_platform wayland,x11）；smoke 19/19；
+> bench 全过（300 场景打开中位 ~7ms）。
+> 临时 HOME 安装实测已做：预编译包 staging 目录 install.sh →
+> --version 输出 novel-studio 1.3.0 → --doctor 无严重问题
+> （对比度 290 对全过）→ uninstall 后 ~/NovelStudio 数据保留。
+> 双包内含 docs/REGRESSION.md 本节、9 个音效 WAV 与
+> LICENSE-NOTICE.md。
+> 以下真机待验，未验证不声称已验。
+
+- [ ] 逐页第一屏：引导 3 步、Dashboard 继续写作+进度、Manuscript
+      纸面（工具栏三件）、Focus 纸面+当前行、Characters 卡片+图、
+      World 树+条目、Plot 看板/大纲/Corkboard、Timeline 泳道+冲突
+      摘要、Knowledge 术语+检查、AI 状态+任务+Diff、Press 预览+
+      导出、Studio 主题/纸/灯/声音/画质——无高级项平铺、无调试信息
+- [ ] 折叠展开/收起手感与折叠头摘要（统计数、引用数、问题数）；
+      展开后重启应用状态恢复（layout.json section_expanded）；
+      折叠区内功能逐项可达（版本/分屏/批注、Beat/结构重组、
+      Research/RAG、Git/Restic、快捷键、Compile 高级等）
+- [ ] 活状态自动露出：AI 引用生成后、术语检查运行后、工具在用时、
+      Plot 依赖图/Outliner 当前视图时，折叠区自动展开不藏状态
+- [ ] 命令面板 Ctrl+K 搜区名（如「统计」「RAG」）跳转并展开对应区
+- [ ] 活动栏分组与中文短标签可辨；Inspector/Explorer 折叠后
+      元数据/笔记/Collections 仍可达；现代主题安全阀切回正常
+- [ ] fcitx5 中文输入与折叠头点击、命令面板搜索不冲突；
+      只读第二实例下折叠只写 layout.json、不写项目库

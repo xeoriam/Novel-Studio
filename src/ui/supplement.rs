@@ -29,6 +29,9 @@ pub(crate) struct SupplementUi {
     pub(crate) beat_sel: Option<String>,
     pub(crate) beat_link_from: Option<String>,
     pub(crate) beat_drag: Option<(String, f32, f32, f64, f64)>,
+    /// v2.0.0 beat canvas pan/zoom.
+    pub(crate) beat_viewport: crate::v2::CanvasViewport,
+    pub(crate) beat_pan_last: Option<(f32, f32)>,
     pub(crate) beat_title: Entity<InputState>,
     pub(crate) beat_body: Entity<InputState>,
     pub(crate) beat_group: Entity<InputState>,
@@ -98,6 +101,8 @@ impl SupplementUi {
             beat_sel: None,
             beat_link_from: None,
             beat_drag: None,
+            beat_viewport: crate::v2::CanvasViewport::default(),
+            beat_pan_last: None,
             beat_title: make_input(window, cx, "Beat 标题"),
             beat_body: make_input(window, cx, "Beat 自由文本/说明"),
             beat_group: make_input(window, cx, "分组"),
@@ -141,16 +146,16 @@ impl SupplementUi {
 }
 
 fn sup_text(t: &Tokens, s: String) -> Div {
-    div().text_size(px(text_size::SM)).text_color(t.text_primary).child(s)
+    div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_primary).child(s)
 }
 fn sup_muted(t: &Tokens, s: String) -> Div {
-    div().text_size(px(text_size::SM)).text_color(t.text_muted).child(s)
+    div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted).child(s)
 }
 
 impl NovelStudio {
     fn sup_msg(&self, t: &Tokens) -> Div {
         if self.sup.msg.is_empty() { return div(); }
-        div().text_size(px(text_size::SM)).text_color(t.text_secondary)
+        div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
             .child(self.sup.msg.clone())
     }
 
@@ -158,7 +163,7 @@ impl NovelStudio {
     pub(crate) fn onboarding_panel(&self, t: &Tokens, cx: &mut Context<Self>) -> Div {
         let state = store::onboarding_load(&self.root);
         let mut panel = card(t)
-            .child(section_title(t, "新手引导与特性导览（R-36）"));
+            .child(section_title(t, "新手引导"));
         if !state.done && !state.skipped {
             let step = state.step.min(3);
             panel = panel.child(sup_text(t, format!(
@@ -245,7 +250,13 @@ impl NovelStudio {
                         cx.notify();
                     }))));
         }
-        // Feature tour checklist (persisted).
+        // Feature tour checklist (persisted), folded (v1.3.0):
+        // first launch shows only the steps above.
+        panel = panel.child(fold_header(t, cx, "onboarding:tour",
+            self.section_open("onboarding:tour"), None));
+        if !self.section_open("onboarding:tour") {
+            return panel.child(self.sup_msg(t));
+        }
         panel = panel.child(section_title(t, "《雾港来信》特性导览任务清单"));
         for (key, label) in store::tour_tasks() {
             let done = state.tour.get(key).copied().unwrap_or(false);
@@ -655,6 +666,26 @@ impl NovelStudio {
         let links = p.beat_links();
         let beat_title = |id: &str| beats.iter().find(|b| b.id == id)
             .map(|b| b.title.clone()).unwrap_or_else(|| id.to_string());
+        let vp = self.sup.beat_viewport;
+        panel = panel.child(div().flex().items_center().gap(px(space::S2))
+            .child(btn(t, "beat-zoom-out", "－", false)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.sup.beat_viewport.zoom_by(0.85); cx.notify();
+                })))
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
+                .text_color(t.text_muted)
+                .child(format!("{}%", vp.zoom_percent())))
+            .child(btn(t, "beat-zoom-in", "＋", false)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.sup.beat_viewport.zoom_by(1.18); cx.notify();
+                })))
+            .child(btn(t, "beat-fit", "适应窗口", false)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.sup.beat_viewport.reset(); cx.notify();
+                })))
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
+                .text_color(t.text_muted)
+                .child("拖空白平移 · 滚轮缩放（50%–200%）· 拖卡片移动")));
         let mut canvas = div()
             .id("beat-canvas")
             .relative()
@@ -662,11 +693,27 @@ impl NovelStudio {
             .overflow_hidden()
             .rounded(px(radius::MD))
             .bg(t.bg_app)
+            .cursor_grab()
+            .on_mouse_down(MouseButton::Left, cx.listener(
+                |this, event: &MouseDownEvent, _, cx| {
+                    this.sup.beat_pan_last = Some((
+                        event.position.x.as_f32(), event.position.y.as_f32()));
+                    cx.notify();
+                }))
+            .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| {
+                let dy = event.delta.pixel_delta(px(20.0)).y.as_f32();
+                if dy.abs() > 0.01 {
+                    this.sup.beat_viewport.zoom_by((dy * 0.002).exp().clamp(0.8, 1.25));
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+            }))
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
                 if let Some((id, start_x, start_y, orig_x, orig_y)) =
                     this.sup.beat_drag.clone() {
-                    let dx = event.position.x.as_f32() - start_x;
-                    let dy = event.position.y.as_f32() - start_y;
+                    let (dx, dy) = this.sup.beat_viewport.screen_delta_to_world(
+                        event.position.x.as_f32() - start_x,
+                        event.position.y.as_f32() - start_y);
                     if let Some(p) = this.project.as_mut() {
                         let _ = p.move_beat(&id,
                             (orig_x + dx as f64).max(0.0),
@@ -677,6 +724,7 @@ impl NovelStudio {
             }))
             .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| {
                 this.sup.beat_drag = None;
+                this.sup.beat_pan_last = None;
                 cx.notify();
             }));
         for beat in &beats {
@@ -684,13 +732,14 @@ impl NovelStudio {
             let (bx, by) = (beat.x, beat.y);
             let selected = self.sup.beat_sel.as_deref() == Some(beat.id.as_str());
             let scene_count = p.beat_scene_ids(&beat.id).len();
+            let (sx, sy) = vp.world_to_screen(beat.x as f32, beat.y as f32);
             canvas = canvas.child(
                 div()
                     .id(SharedString::from(format!("beat-card-{id}")))
                     .absolute()
-                    .left(px(beat.x as f32))
-                    .top(px(beat.y as f32))
-                    .w(px(184.0))
+                    .left(px(sx))
+                    .top(px(sy))
+                    .w(px(184.0 * vp.zoom))
                     .p(px(space::S2))
                     .rounded(px(radius::MD))
                     .bg(if selected { t.bg_hover } else { t.bg_card })
@@ -699,6 +748,8 @@ impl NovelStudio {
                     .cursor_pointer()
                     .on_mouse_down(MouseButton::Left,
                         cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.sup.beat_pan_last = None;
                             this.sup.beat_sel = Some(id.clone());
                             this.sup.beat_drag = Some((id.clone(),
                                 event.position.x.as_f32(),
@@ -723,24 +774,24 @@ impl NovelStudio {
                             }
                             cx.notify();
                         }))
-                    .child(div().text_size(px(text_size::SM))
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_primary)
                         .child(format!("{}{}", beat.title,
                             if beat.color.is_empty() { String::new() }
                             else { format!(" ●{}", beat.color) })))
-                    .child(div().text_size(px(text_size::XS))
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
                         .text_color(t.text_muted)
                         .child(format!("{} / {} · {} · 场景 {} · 目标 {} 字",
                             beat.act, beat.point, beat.group_name,
                             scene_count, beat.target_words)))
-                    .child(div().text_size(px(text_size::XS))
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
                         .text_color(t.text_secondary)
                         .child(beat.body.chars().take(60).collect::<String>())),
             );
         }
         panel = panel.child(canvas)
             .child(sup_muted(t,
-                "拖动卡片移动位置（自动保存）；点选卡片后在下方编辑、连 Flow Line、关联/生成场景。".into()));
+                "拖动卡片移动位置（自动保存）；拖空白平移、滚轮缩放；点选卡片后在下方编辑、连 Flow Line、关联/生成场景。".into()));
         for link in &links {
             let lid = link.id.clone();
             panel = panel.child(div().flex().items_center().gap(px(space::S2))
@@ -969,6 +1020,10 @@ impl NovelStudio {
                             Err(e) => format!("执行失败: {e}"),
                         };
                         this.sup.struct_scenes.clear();
+                        if this.sup.struct_preview.starts_with("已执行") {
+                            this.restructured_once = true;
+                            this.persist_layout();
+                        }
                     }
                     cx.notify();
                 })))
@@ -1316,7 +1371,7 @@ impl NovelStudio {
         }
         // Graph export controls.
         panel = panel.child(div().flex().gap(px(space::S2)).flex_wrap().items_center()
-            .child(sup_muted(t, "关系图导出（SVG；PNG 无光栅化依赖，不提供）：".into()))
+            .child(sup_muted(t, "关系图导出（SVG 矢量 / PNG 2x 光栅，文字用系统字体）：".into()))
             .child(div().w(px(170.0)).child(Input::new(&self.sup.graph_query)))
             .child(btn(t, "graph-weight", format!("最小权重 {}", self.sup.graph_min_weight), false)
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -1357,6 +1412,19 @@ impl NovelStudio {
                             &this.sup.graph_kind.clone(), this.sup.graph_min_weight,
                             &query, &this.sup.graph_layout.clone()) {
                             Ok(path) => format!("关系图已导出：{}", path.display()),
+                            Err(e) => format!("导出失败: {e}"),
+                        };
+                    }
+                    cx.notify();
+                })))
+            .child(btn(t, "graph-export-png", "导出当前子图 PNG", false)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let query = this.sup.graph_query.read(cx).value().to_string();
+                    if let Some(p) = this.project.as_mut() {
+                        this.sup.msg = match p.export_graph_png(
+                            &this.sup.graph_kind.clone(), this.sup.graph_min_weight,
+                            &query, &this.sup.graph_layout.clone()) {
+                            Ok(path) => format!("关系图 PNG 已导出：{}", path.display()),
                             Err(e) => format!("导出失败: {e}"),
                         };
                     }
@@ -1545,14 +1613,14 @@ impl NovelStudio {
                     panel = panel.child(
                         div().flex().gap(px(space::S3))
                             .when(highlight, |d| d.bg(t.bg_hover))
-                            .child(div().w(px(18.0)).text_size(px(text_size::SM))
+                            .child(div().w(px(18.0)).text_size(px(crate::theme::scaled_text(text_size::SM)))
                                 .text_color(match row.kind {
                                     '-' => t.red, '+' => t.green,
                                     '~' => t.amber, _ => t.text_muted })
                                 .child(row.kind.to_string()))
-                            .child(div().flex_1().text_size(px(text_size::SM))
+                            .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                                 .text_color(t.text_secondary).child(left))
-                            .child(div().flex_1().text_size(px(text_size::SM))
+                            .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                                 .text_color(t.text_primary).child(right)));
                 }
                 // Paragraph-level selective restore.
@@ -1722,7 +1790,7 @@ impl NovelStudio {
             for (label, cmd) in tools::restic_commands(&cfg, &p.dir) {
                 let cmd2 = cmd.clone();
                 panel = panel.child(div().flex().items_center().gap(px(space::S2))
-                    .child(div().flex_1().text_size(px(text_size::SM))
+                    .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_secondary)
                         .child(format!("{label}：{cmd}")))
                     .child(btn(t, SharedString::from(format!("copy-cmd-{label}")),

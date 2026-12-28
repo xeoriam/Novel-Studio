@@ -993,7 +993,7 @@ impl NovelStudio {
             .gap(px(space::S4))
             .child(
                 div()
-                    .text_size(px(text_size::LG))
+                    .text_size(px(crate::theme::scaled_text(text_size::LG)))
                     .text_color(t.text_primary)
                     .child("AI Assistant 本地 AI 助手"),
             )
@@ -1005,7 +1005,7 @@ impl NovelStudio {
                         .child(section_title(t, "生成输出（流式逐字显示，可取消）"))
                         .child(
                             div()
-                                .text_size(px(text_size::BASE))
+                                .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                                 .text_color(t.text_primary)
                                 .child(if self.ai_stream_text.is_empty() {
                                     "等待模型输出…".to_string()
@@ -1028,7 +1028,7 @@ impl NovelStudio {
                     .child(section_title(t, "当前场景 AI 修改（Diff Review）"))
                     .child(
                         div()
-                            .text_size(px(text_size::SM))
+                            .text_size(px(crate::theme::scaled_text(text_size::SM)))
                             .text_color(t.text_muted)
                             .child("AI 只能提出建议，严禁未经确认覆盖原稿。建议生成后在此审阅，点「接受」才会写入正文。"),
                     )
@@ -1053,11 +1053,70 @@ impl NovelStudio {
                         })),
                     ),
             );
+        if let Some((original, suggestion)) = &self.ai_suggestion {
+            page = page.child(
+                card(t)
+                    .child(section_title(t, "Diff Review 修改审阅"))
+                    .child(field_label(t, "原始文本 Original"))
+                    .child(
+                        div()
+                            .p(px(space::S3))
+                            .rounded(px(radius::MD))
+                            .bg(t.bg_app)
+                            .text_size(px(crate::theme::scaled_text(text_size::BASE)))
+                            .text_color(t.text_secondary)
+                            .child(original.clone()),
+                    )
+                    .child(field_label(t, "AI 建议文本 Suggestion"))
+                    .child(
+                        div()
+                            .p(px(space::S3))
+                            .rounded(px(radius::MD))
+                            .bg(t.bg_app)
+                            .border_1()
+                            .border_color(t.blue)
+                            .text_size(px(crate::theme::scaled_text(text_size::BASE)))
+                            .text_color(t.text_primary)
+                            .child(suggestion.clone()),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .gap(px(space::S2))
+                            .child(btn(t, "ai-accept", "接受建议（写入正文）", true).on_click(
+                                cx.listener(|this, _, window, cx| {
+                                    if let Some((_, suggestion)) = this.ai_suggestion.take() {
+                                        let before =
+                                            this.body_zh.read(cx).value().to_string();
+                                        let hid = this.ai_suggestion_history.take();
+                                        this.mark_history(&hid, 1, Some(&before));
+                                        this.body_zh.update(cx, |s, cx| {
+                                            s.set_value(suggestion, window, cx)
+                                        });
+                                        this.status_msg =
+                                            "已接受 AI 建议并写入正文（自动保存；可在 AI 历史回退）".into();
+                                        this.module = Module::Manuscript;
+                                    }
+                                    cx.notify();
+                                }),
+                            ))
+                            .child(btn(t, "ai-reject", "拒绝（保留原稿）", false).on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.ai_suggestion = None;
+                                    let hid = this.ai_suggestion_history.take();
+                                    this.mark_history(&hid, -1, None);
+                                    this.status_msg = "已拒绝 AI 建议，原稿未改动".into();
+                                    cx.notify();
+                                }),
+                            )),
+                    ),
+            );
+        }
         page = page
             .child(
                 card(t)
                     .child(section_title(t, "AI 场景摘要 Chapter Summary"))
-                    .child(div().text_size(px(text_size::SM)).text_color(t.text_muted)
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted)
                         .child("对当前场景生成摘要，仅供参考，不写入正文。"))
                     .child(btn(t, "ai-summary", if self.ai_busy { "生成中…" } else { "生成当前场景摘要" }, false)
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -1067,16 +1126,16 @@ impl NovelStudio {
                     .children(self.ai_summary.clone().map(|text| {
                         div().p(px(space::S3)).rounded(px(radius::MD)).bg(t.bg_app)
                             .border_1().border_color(t.blue)
-                            .text_size(px(text_size::BASE)).text_color(t.text_primary).child(text)
+                            .text_size(px(crate::theme::scaled_text(text_size::BASE))).text_color(t.text_primary).child(text)
                     })),
             )
             .child(
                 card(t)
                     .child(section_title(t, "AI 设定查询 Setting Query（词法 / 语义检索 + 引用）"))
-                    .child(div().text_size(px(text_size::SM)).text_color(t.text_muted)
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted)
                         .child(format!("先本地词法检索（BM25 式打分，非向量 RAG）找引用，再由模型基于引用回答；本地规则模式下只显示引用，不伪造回答。{}", ai::EXPANSION_SCOPE_NOTE)))
                     .when(!self.lexical_note.is_empty(), |d| d.child(
-                        div().text_size(px(text_size::SM)).text_color(t.text_secondary)
+                        div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                             .child(self.lexical_note.clone())))
                     .child(field_label(t, "Context Selector 上下文范围（检索只在勾选范围内进行）"))
                     .child({
@@ -1087,7 +1146,7 @@ impl NovelStudio {
                                 .border_1()
                                 .border_color(if on { t.accent } else { t.border })
                                 .bg(if on { t.bg_hover } else { t.bg_card })
-                                .text_size(px(text_size::SM))
+                                .text_size(px(crate::theme::scaled_text(text_size::SM)))
                                 .text_color(if on { t.text_primary } else { t.text_secondary })
                                 .child(format!("{} {}", if on { "☑" } else { "☐" }, label))
                         };
@@ -1144,17 +1203,21 @@ impl NovelStudio {
                     .children(self.ai_answer.clone().map(|text| {
                         div().p(px(space::S3)).rounded(px(radius::MD)).bg(t.bg_app)
                             .border_1().border_color(t.blue)
-                            .text_size(px(text_size::BASE)).text_color(t.text_primary).child(text)
+                            .text_size(px(crate::theme::scaled_text(text_size::BASE))).text_color(t.text_primary).child(text)
                     }))
             )
-            .child({
+            .child(fold_header(t, cx, "ai:citations",
+                self.section_open("ai:citations") || !self.citations.is_empty(),
+                (!self.citations.is_empty())
+                    .then(|| format!("{} 条引用", self.citations.len()))))
+            .when(self.section_open("ai:citations") || !self.citations.is_empty(), |d| d.child({
                 // Independent Citation Panel (v0.4.0)
                 let mut panel = card(t)
                     .child(section_title(t, "Citation Panel 引用溯源"))
-                    .child(div().text_size(px(text_size::SM)).text_color(t.text_muted).child(
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted).child(
                         "设定查询的检索引用在此独立列出：来源、相关度与片段，点击跳转原文。检索方式在 Knowledge 页切换（词法 BM25 / 向量语义），范围由上下文选择器决定。"));
                 if self.citations.is_empty() {
-                    panel = panel.child(div().text_size(px(text_size::SM))
+                    panel = panel.child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_muted)
                         .child("尚无引用。输入问题并点「查询设定」后，这里会列出命中来源。"));
                 }
@@ -1170,7 +1233,7 @@ impl NovelStudio {
                         div().id(SharedString::from(format!("citation-{i}")))
                             .flex().gap(px(space::S2)).p(px(space::S2))
                             .rounded(px(radius::SM))
-                            .text_size(px(text_size::SM))
+                            .text_size(px(crate::theme::scaled_text(text_size::SM)))
                             .cursor_pointer().hover(|s| s.bg(t.bg_hover))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.goto_hit(&hit, window, cx);
@@ -1187,11 +1250,13 @@ impl NovelStudio {
                     panel = panel.child(pager(t, cx, "citations", cit_win));
                 }
                 panel
-            })
-            .child(
+            }))
+            .child(fold_header(t, cx, "ai:char-check",
+                self.section_open("ai:char-check") || self.ai_check.is_some(), None))
+            .when(self.section_open("ai:char-check") || self.ai_check.is_some(), |d| d.child(
                 card(t)
                     .child(section_title(t, "AI 人物一致性检查 Character Consistency"))
-                    .child(div().text_size(px(text_size::SM)).text_color(t.text_muted).child(
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted).child(
                         "先跑本地规则（别名冲突/混用、年龄提及、已故/失踪出场、POV 未建档）；Ollama 已连接时再做深度检查。只报告，不改稿。Knowledge 页检查中心可点击问题跳转。"))
                     .child(btn(t, "ai-char-check",
                         if self.ai_busy { "检查中…" } else { "运行人物一致性检查" }, false)
@@ -1202,71 +1267,19 @@ impl NovelStudio {
                     .children(self.ai_check.clone().map(|text| {
                         div().p(px(space::S3)).rounded(px(radius::MD)).bg(t.bg_app)
                             .border_1().border_color(t.amber)
-                            .text_size(px(text_size::BASE)).text_color(t.text_primary).child(text)
+                            .text_size(px(crate::theme::scaled_text(text_size::BASE))).text_color(t.text_primary).child(text)
                     })),
-            );
-        if let Some((original, suggestion)) = &self.ai_suggestion {
-            page = page.child(
-                card(t)
-                    .child(section_title(t, "Diff Review 修改审阅"))
-                    .child(field_label(t, "原始文本 Original"))
-                    .child(
-                        div()
-                            .p(px(space::S3))
-                            .rounded(px(radius::MD))
-                            .bg(t.bg_app)
-                            .text_size(px(text_size::BASE))
-                            .text_color(t.text_secondary)
-                            .child(original.clone()),
-                    )
-                    .child(field_label(t, "AI 建议文本 Suggestion"))
-                    .child(
-                        div()
-                            .p(px(space::S3))
-                            .rounded(px(radius::MD))
-                            .bg(t.bg_app)
-                            .border_1()
-                            .border_color(t.blue)
-                            .text_size(px(text_size::BASE))
-                            .text_color(t.text_primary)
-                            .child(suggestion.clone()),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .gap(px(space::S2))
-                            .child(btn(t, "ai-accept", "接受建议（写入正文）", true).on_click(
-                                cx.listener(|this, _, window, cx| {
-                                    if let Some((_, suggestion)) = this.ai_suggestion.take() {
-                                        let before =
-                                            this.body_zh.read(cx).value().to_string();
-                                        let hid = this.ai_suggestion_history.take();
-                                        this.mark_history(&hid, 1, Some(&before));
-                                        this.body_zh.update(cx, |s, cx| {
-                                            s.set_value(suggestion, window, cx)
-                                        });
-                                        this.status_msg =
-                                            "已接受 AI 建议并写入正文（自动保存；可在 AI 历史回退）".into();
-                                        this.module = Module::Manuscript;
-                                    }
-                                    cx.notify();
-                                }),
-                            ))
-                            .child(btn(t, "ai-reject", "拒绝（保留原稿）", false).on_click(
-                                cx.listener(|this, _, _, cx| {
-                                    this.ai_suggestion = None;
-                                    let hid = this.ai_suggestion_history.take();
-                                    this.mark_history(&hid, -1, None);
-                                    this.status_msg = "已拒绝 AI 建议，原稿未改动".into();
-                                    cx.notify();
-                                }),
-                            )),
-                    ),
-            );
+            ));
+        page = page.child(fold_header(t, cx, "ai:history",
+            self.section_open("ai:history"), None));
+        if self.section_open("ai:history") {
+            page = page.child(self.ai_history_panel(t, cx));
         }
-        page = page
-            .child(self.ai_history_panel(t, cx))
-            .child(self.prompt_versions_panel(t, cx));
+        page = page.child(fold_header(t, cx, "ai:prompts",
+            self.section_open("ai:prompts"), None));
+        if self.section_open("ai:prompts") {
+            page = page.child(self.prompt_versions_panel(t, cx));
+        }
         page
     }
 }
@@ -1285,30 +1298,35 @@ impl NovelStudio {
             .child(section_title(t, "Model Status 模型状态（真实检测）"))
             .child(
                 div()
-                    .text_size(px(text_size::BASE))
+                    .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                     .text_color(if mode.is_local_rules() { t.amber } else { t.green })
                     .child(format!("当前模式：{}", mode.label())),
             )
             .child(
                 div()
-                    .text_size(px(text_size::BASE))
+                    .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                     .text_color(t.text_secondary)
                     .child(status_text.to_string()),
             );
         if mode.is_local_rules() {
             panel = panel.child(
                 div()
-                    .text_size(px(text_size::SM))
+                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_secondary)
                     .child(self.local_rules_msg()),
             );
         }
-        panel = panel.child(btn(t, "check-ollama", "检测 Ollama 状态（/api/tags）", false).on_click(
+        panel = panel.child(btn(t, "check-ollama", "检测 Ollama 状态", false).on_click(
             cx.listener(|this, _, _, cx| {
                 this.check_ollama(cx);
                 cx.notify();
             }),
         ));
+        panel = panel.child(fold_header(t, cx, "ai:model-advanced",
+            self.section_open("ai:model-advanced"), None));
+        if !self.section_open("ai:model-advanced") {
+            return panel;
+        }
         // Model switching from the real /api/tags list.
         if let OllamaStatus::Connected { models } = &self.ollama {
             if !models.is_empty() {
@@ -1330,7 +1348,7 @@ impl NovelStudio {
                             .child(
                                 div()
                                     .flex_1()
-                                    .text_size(px(text_size::SM))
+                                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                                     .text_color(t.text_primary)
                                     .child(format!(
                                         "{m}{}{}",
@@ -1448,7 +1466,7 @@ impl NovelStudio {
             )
             .child(
                 div()
-                    .text_size(px(text_size::SM))
+                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(if budget.over_limit() { t.red } else { t.text_muted })
                     .child(format!(
                         "当前场景修改的{}",
@@ -1463,7 +1481,7 @@ impl NovelStudio {
             .child(section_title(t, "提示词版本 Prompt Versions（内置模板）"))
             .child(
                 div()
-                    .text_size(px(text_size::SM))
+                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_muted)
                     .child("每次生成记录所用提示词 id 与版本（见 AI 历史）；点「查看」展开模板全文。"),
             );
@@ -1478,7 +1496,7 @@ impl NovelStudio {
                     .child(
                         div()
                             .flex_1()
-                            .text_size(px(text_size::SM))
+                            .text_size(px(crate::theme::scaled_text(text_size::SM)))
                             .text_color(t.text_primary)
                             .child(format!(
                                 "{} · {} v{} — {}",
@@ -1509,7 +1527,7 @@ impl NovelStudio {
                         .p(px(space::S3))
                         .rounded(px(radius::MD))
                         .bg(t.bg_app)
-                        .text_size(px(text_size::SM))
+                        .text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_secondary)
                         .child(tpl.body.to_string()),
                 );
@@ -1524,14 +1542,14 @@ impl NovelStudio {
             .child(section_title(t, "AI 历史 History（自动保存，可回退/对比）"))
             .child(
                 div()
-                    .text_size(px(text_size::SM))
+                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_muted)
                     .child("每次生成自动存入项目 SQLite：时间 / 模型 / 提示词版本 / 输入摘要 / 输出 / 是否采纳。勾选两条可对比输出差异。"),
             );
         if self.ai_history_cache.is_empty() {
             panel = panel.child(
                 div()
-                    .text_size(px(text_size::SM))
+                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_muted)
                     .child("暂无 AI 历史。生成一次建议/摘要/查询后会出现在这里。"),
             );
@@ -1571,7 +1589,7 @@ impl NovelStudio {
                             .child(
                                 div()
                                     .flex_1()
-                                    .text_size(px(text_size::SM))
+                                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                                     .text_color(t.text_primary)
                                     .child(format!(
                                         "{} · {} · {} · 提示词 {} v{} · {}",
@@ -1652,13 +1670,13 @@ impl NovelStudio {
                     )
                     .child(
                         div()
-                            .text_size(px(text_size::SM))
+                            .text_size(px(crate::theme::scaled_text(text_size::SM)))
                             .text_color(t.text_secondary)
                             .child(format!("输入：{}", entry.input_summary)),
                     )
                     .child(
                         div()
-                            .text_size(px(text_size::SM))
+                            .text_size(px(crate::theme::scaled_text(text_size::SM)))
                             .text_color(t.text_secondary)
                             .child(format!("输出：{preview}")),
                     ),
@@ -1671,14 +1689,14 @@ impl NovelStudio {
                             .p(px(space::S3))
                             .rounded(px(radius::MD))
                             .bg(t.bg_app)
-                            .text_size(px(text_size::SM))
+                            .text_size(px(crate::theme::scaled_text(text_size::SM)))
                             .text_color(t.text_primary)
                             .child(entry.output.clone()),
                     )
                     .when(!entry.reason.is_empty(), |d| {
                         d.child(
                             div()
-                                .text_size(px(text_size::SM))
+                                .text_size(px(crate::theme::scaled_text(text_size::SM)))
                                 .text_color(t.text_secondary)
                                 .child(format!("原因：{}", entry.reason)),
                         )
@@ -1689,7 +1707,7 @@ impl NovelStudio {
                                 .p(px(space::S3))
                                 .rounded(px(radius::MD))
                                 .bg(t.bg_app)
-                                .text_size(px(text_size::SM))
+                                .text_size(px(crate::theme::scaled_text(text_size::SM)))
                                 .text_color(t.text_secondary)
                                 .child(entry.original_text.clone()),
                         )
@@ -1729,7 +1747,7 @@ impl NovelStudio {
                     };
                     cmp = cmp.child(
                         div()
-                            .text_size(px(text_size::SM))
+                            .text_size(px(crate::theme::scaled_text(text_size::SM)))
                             .font_family(font::MONO)
                             .text_color(color)
                             .child(format!("{tag} {line}")),
@@ -1751,7 +1769,7 @@ impl NovelStudio {
             .child(section_title(t, "召回质量测试 Recall Test（示例项目《雾港来信》用例集）"))
             .child(
                 div()
-                    .text_size(px(text_size::SM))
+                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_muted)
                     .child(format!(
                         "内置 {} 条查询-期望命中用例（按示例项目校准，含 1 条同义词用例），一键跑词法召回 hit@3；语义召回需真实向量索引 + 查询向量，无则如实标注未测。",
@@ -1775,7 +1793,7 @@ impl NovelStudio {
         let render_report = |panel: Div, report: &ai::RecallReport| {
             let mut panel = panel.child(
                 div()
-                    .text_size(px(text_size::BASE))
+                    .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                     .text_color(if report.hits_at_k() == report.results.len() {
                         t.green
                     } else {
@@ -1786,7 +1804,7 @@ impl NovelStudio {
             for r in &report.results {
                 panel = panel.child(
                     div()
-                        .text_size(px(text_size::SM))
+                        .text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_secondary)
                         .child(format!(
                             "· 「{}」期望 {} → {}（首位：{}；{}）",
@@ -1812,7 +1830,7 @@ impl NovelStudio {
         if !self.recall_semantic_note.is_empty() {
             panel = panel.child(
                 div()
-                    .text_size(px(text_size::SM))
+                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.amber)
                     .child(self.recall_semantic_note.clone()),
             );

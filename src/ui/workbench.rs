@@ -143,11 +143,11 @@ impl WorkbenchUi {
 }
 
 fn wb_text(t: &Tokens, text: impl Into<String>) -> Div {
-    div().text_size(px(text_size::SM)).text_color(t.text_secondary)
+    div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
         .child(text.into())
 }
 fn wb_muted(t: &Tokens, text: impl Into<String>) -> Div {
-    div().text_size(px(text_size::XS)).text_color(t.text_muted)
+    div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
         .child(text.into())
 }
 fn wb_toggle(t: &Tokens, id: String, label: &str, on: bool) -> Stateful<Div> {
@@ -173,9 +173,9 @@ impl NovelStudio {
         let mut page = div()
             .flex_1().id("workbench-page").overflow_y_scroll()
             .p(px(space::S4)).flex().flex_col().gap(px(space::S4))
-            .child(div().text_size(px(text_size::LG))
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::LG)))
                 .text_color(t.text_primary)
-                .child("Editing Workbench 编辑工作台（v0.9.1）"))
+                .child("Editing Workbench 编辑工作台"))
             .child(wb_muted(t, "修订/批注元数据只存 SQLite，不污染 Markdown；脚注用标准 [^n]；AI 未经采纳不改稿，采纳前自动快照。"));
         let mut tab_row = div().flex().gap(px(space::S2));
         for (i, label) in tabs.iter().enumerate() {
@@ -192,9 +192,20 @@ impl NovelStudio {
             return page.child(wb_text(t, "还没有项目。先在 Dashboard 创建或打开项目。"));
         }
         match self.wb.tab {
-            0 => page.child(self.wb_revision_panel(t, cx))
-                     .child(self.wb_annotation_panel(t, cx))
-                     .child(self.wb_footnote_panel(t, cx)),
+            0 => {
+                let mut p = page.child(self.wb_revision_panel(t, cx));
+                p = p.child(fold_header(t, cx, "workbench:annotations",
+                    self.section_open("workbench:annotations"), None));
+                if self.section_open("workbench:annotations") {
+                    p = p.child(self.wb_annotation_panel(t, cx));
+                }
+                p = p.child(fold_header(t, cx, "workbench:footnotes",
+                    self.section_open("workbench:footnotes"), None));
+                if self.section_open("workbench:footnotes") {
+                    p = p.child(self.wb_footnote_panel(t, cx));
+                }
+                p
+            }
             1 => page.child(self.wb_find_panel(t, cx)),
             2 => page.child(self.wb_style_panel(t, cx)),
             3 => page.child(self.wb_goals_panel(t, cx)),
@@ -293,7 +304,7 @@ impl NovelStudio {
                 .unwrap_or_else(|| "#c0392b".into());
             let underline = active.as_ref().map(|r| r.underline).unwrap_or(true);
             let mut preview = div().flex().flex_wrap().gap(px(1.0))
-                .text_size(px(text_size::BASE));
+                .text_size(px(crate::theme::scaled_text(text_size::BASE)));
             for (text, kind, _color, _ul) in segments.iter().take(60) {
                 let mut seg = div().child(text.clone());
                 if kind == "add" || kind == "replace" {
@@ -313,7 +324,7 @@ impl NovelStudio {
                 let (oid2, oid3) = (oid.clone(), oid.clone());
                 panel = panel.child(
                     div().flex().items_center().gap(px(space::S2))
-                        .child(div().flex_1().text_size(px(text_size::SM))
+                        .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                             .text_color(if stale { t.amber } else { t.text_secondary })
                             .child(format!("[{}] 「{}」→「{}」{}",
                                 match op.kind.as_str() { "add" => "新增", "delete" => "删除", _ => "替换" },
@@ -502,7 +513,7 @@ impl NovelStudio {
             let (label2, label3) = (label.clone(), label.clone());
             panel = panel.child(
                 div().flex().items_center().gap(px(space::S2))
-                    .child(div().flex_1().text_size(px(text_size::SM))
+                    .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_secondary)
                         .child(format!("[^{}]（{}）{}",
                             note.label,
@@ -577,7 +588,7 @@ impl NovelStudio {
             let mid = mark.id.clone();
             let next = if mark.status == "open" { "resolved" } else { "open" };
             panel = panel.child(div().flex().items_center().gap(px(space::S2))
-                .child(div().flex_1().text_size(px(text_size::SM))
+                .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_secondary)
                     .child(format!("伏笔「{}」· {}",
                         mark.label,
@@ -765,7 +776,7 @@ impl NovelStudio {
                     .child(div().flex_1()
                         .id(SharedString::from(format!("find-jump-{idx}")))
                         .cursor_pointer()
-                        .text_size(px(text_size::SM)).text_color(t.text_secondary)
+                        .text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                         .hover(|s| s.text_color(t.text_primary))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.flush_pending();
@@ -1133,29 +1144,59 @@ impl NovelStudio {
                 .child(btn(t, "check-run",
                            if self.wb.check_running { "检查中…" } else { "运行全部检查" }, true)
                     .on_click(cx.listener(|this, _, _, cx| {
+                        // v2.0.0: checks run on a worker thread with
+                        // a read-only project handle; UI stays
+                        // responsive, cancel checked between rule
+                        // families, results poll back in render.
                         this.flush_pending();
+                        if this.wb.check_running {
+                            this.status_msg = "检查正在后台运行".into();
+                            cx.notify();
+                            return;
+                        }
                         this.wb.check_cancel.store(false, Ordering::SeqCst);
                         let cancel = this.wb.check_cancel.clone();
-                        let mut progress = String::new();
-                        if let Some(p) = &this.project {
-                            let (issues, ms, cancelled) = p.run_all_checks(
-                                &cancel, &mut |done, total, label| {
-                                    progress = format!("{label} {done}/{total}");
-                                });
-                            this.wb.check_progress = format!(
-                                "{} · {} 条 · {}ms{}", progress, issues.len(), ms,
-                                if cancelled { "（已取消，部分结果）" } else { "" });
-                            this.wb.check_issues = issues;
-                            this.wb.check_selected.clear();
-                            this.wb.check_detail = None;
-                            this.status_msg = this.wb.check_progress.clone();
-                        }
+                        let Some(dir) = this.project.as_ref().map(|p| p.dir.clone())
+                        else { cx.notify(); return };
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        let (jtx, jrx) = std::sync::mpsc::channel();
+                        this.check_rx = Some(rx);
+                        this.job_rx = Some(jrx);
+                        this.wb.check_running = true;
+                        this.wb.check_progress = "检查后台运行中…".into();
+                        this.job = Some(crate::v2::JobState::new("全部检查", 7));
+                        std::thread::spawn(move || {
+                            let mut state = crate::v2::JobState::new("全部检查", 7);
+                            state.phase = crate::v2::JobPhase::Running;
+                            let _ = jtx.send(state);
+                            let result = store::Project::open_read_only(&dir)
+                                .map(|p| {
+                                    let jtx2 = jtx.clone();
+                                    p.run_all_checks(&cancel, &mut |done, total, _label| {
+                                        let mut st = crate::v2::JobState::new("全部检查", total);
+                                        st.phase = crate::v2::JobPhase::Running;
+                                        st.done = done;
+                                        let _ = jtx2.send(st);
+                                    })
+                                })
+                                .unwrap_or_else(|_| (Vec::new(), 0, true));
+                            let mut done_state = crate::v2::JobState::new("全部检查", 7);
+                            done_state.phase = if result.2 {
+                                crate::v2::JobPhase::Cancelled
+                            } else {
+                                crate::v2::JobPhase::Done
+                            };
+                            done_state.done = 7;
+                            done_state.message = format!("{} 条", result.0.len());
+                            let _ = jtx.send(done_state);
+                            let _ = tx.send(result);
+                        });
                         cx.notify();
                     })))
                 .child(btn(t, "check-cancel", "取消", false).on_click(
                     cx.listener(|this, _, _, cx| {
                         this.wb.check_cancel.store(true, Ordering::SeqCst);
-                        this.status_msg = "已请求取消（逻辑层在规则族/场景间检查取消标志）".into();
+                        this.status_msg = "已请求取消（后台线程在规则族间检查取消标志）".into();
                         cx.notify();
                     })))
                 .child(btn(t, "check-group-rule", "按规则分组",
@@ -1226,7 +1267,7 @@ impl NovelStudio {
                             }
                             cx.notify();
                         })))
-                    .child(div().flex_1().text_size(px(text_size::XS))
+                    .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::XS)))
                         .text_color(t.text_muted)
                         .child(format!("{}｜作用域 {}｜阈值 {}｜例：{}",
                             def.description, def.scope, def.threshold, def.example))),
@@ -1295,7 +1336,7 @@ impl NovelStudio {
                         .child(div().flex_1()
                             .id(SharedString::from(format!("check-row-{idx}")))
                             .cursor_pointer()
-                            .text_size(px(text_size::SM))
+                            .text_size(px(crate::theme::scaled_text(text_size::SM)))
                             .text_color(t.text_secondary)
                             .hover(|s| s.text_color(t.text_primary))
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -1534,7 +1575,7 @@ impl NovelStudio {
         if !self.wb.failure_text.is_empty() {
             let fix = self.wb.failure_text.clone();
             panel = panel.child(div().flex().gap(px(space::S2)).items_center()
-                .child(div().flex_1().text_size(px(text_size::SM))
+                .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.amber).child(format!("失败修复建议：{fix}")))
                 .child(btn(t, "ai-copy-fix", "复制修复建议", false).on_click(
                     cx.listener(move |this, _, _, cx| {
@@ -1986,7 +2027,7 @@ impl NovelStudio {
             let (body, vars) = (exp.body.clone(), exp.variables.clone());
             let (body_b, vars_b) = (body.clone(), vars.clone());
             section = section.child(div().flex().items_center().gap(px(space::S2))
-                .child(div().flex_1().text_size(px(text_size::SM))
+                .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_secondary)
                     .child(format!("「{}」v{} · {} · {}",
                         exp.name, exp.version, ai::ai_task_label(&exp.task),
@@ -2219,7 +2260,7 @@ impl NovelStudio {
                     .child(div().flex_1()
                         .id(SharedString::from(format!("rag-row-{i}")))
                         .cursor_pointer()
-                        .text_size(px(text_size::SM)).text_color(t.text_secondary)
+                        .text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                         .hover(|s| s.text_color(t.text_primary))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             if jump.kind == "scene" && !jump.id.is_empty() {
@@ -2380,7 +2421,7 @@ impl NovelStudio {
                             else { Some(cid.clone()) };
                         cx.notify();
                     })))
-                .child(div().flex_1().text_size(px(text_size::SM))
+                .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_secondary)
                     .child(store::snippet(&card_item.sample, 60)))
                 .child(btn(t, SharedString::from(format!("card-del-{cid2}")), "删除", false)

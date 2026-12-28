@@ -1,10 +1,87 @@
-# Novel Studio v1.2.0（呈现优化：满版纸面 / 木质简化 / 音效柔和 / 关系图互动）
+# Novel Studio v2.1.0（自动更新提醒）
 
-Local-first AI 小说创作工作空间。**Rust + GPUI 原生桌面应用**（不是网页套壳、不用 WebView），Linux / Wayland / Niri 优先。所有数据保存在本地，不联网、不注册、无遥测；AI 只能提出建议，未经确认不得覆盖原稿。
+Local-first AI 小说创作工作空间。**Rust + GPUI 原生桌面应用**（不是网页套壳、不用 WebView），Linux / Wayland / Niri 优先。所有数据保存在本地，不注册、无遥测；仅打开时后台查一次版本更新（默认开、可关、失败静默、只提醒不自动安装，见 docs/UPDATE.md）；AI 只能提出建议，未经确认不得覆盖原稿。
 
-需求与设计文档：[PRD.md](PRD.md) · [SUMMARY.md](SUMMARY.md) · [UI_SPEC.md](UI_SPEC.md) · [TODO.md](TODO.md)
+需求与设计文档：[PRD.md](PRD.md) · [SUMMARY.md](SUMMARY.md) · [UI_SPEC.md](UI_SPEC.md) · [TODO.md](TODO.md) · [V2 工程指导](docs/V2.0.0-工程指导.md) · [V2 真机验收卡](docs/V2-真机验收卡.md)
 
 > 技术栈说明：PRD/UI_SPEC 原推荐 Tauri 2 + React，用户已明确改定为 Rust + GPUI 原生实现。UI_SPEC 的 CSS Variables/Token 已翻译为 Rust 主题常量（`src/theme.rs`）；图标为 Lucide 官方 SVG（ISC 许可，`assets/icons/`，含 LICENSE 文件），嵌入二进制由 GPUI SVG 元素渲染。
+
+## 功能（v2.1.0 自动更新提醒 + v2.0.0 大版本）
+
+- **自动更新提醒**：每次打开后台检查 GitHub Releases（源可
+  改、兼容 version.json），有新版 toast + 状态栏打开下载页；
+  私有仓库 404/没网静默；不自动下载安装，SHA256 核对后
+  手动覆盖。开关在 Professional「更新分发」。
+
+方向：Scrivener 工作台密度 + Ulysses 长篇组织 + Typewriter
+Nocturne / Inkrail 打字机氛围（MIT 项目，机制借鉴并署名，
+见 LICENSE-NOTICE.md）。许可维持 MIT/Apache-2.0；GPL 项目
+只学不抄，闭源产品只学机制。Paper Notepad 为专有许可，
+只借「纸质记事本」通用概念，纸面为自有程序化实现。
+
+- **一个默认外观**：日间书房（默认）+ 夜间书房 + 高对比，
+  现代 Auto/Dark/Light 主题退役。旧配置自动迁移不丢数据：
+  Light/Auto 浅色→日间、Dark/Auto 深色→夜间、Paper & Ink→
+  日间、Midnight/Moonlit→夜间；纸/灯/音参数保留；layout.json
+  同时写旧 theme 字段，降级旧版仍可打开。材质分工：纸=内容、
+  木=容器、哑光金属=结构件、墨=文字；语义色/密度
+  （舒适/标准/紧凑）/动效/排版 token 见 `src/v2.rs`。
+- **体验收束**：视图切换保选中场景（重启恢复）；折叠头弱化
+  减噪（功能不删、Ctrl+K 直达不变）；空状态一句人话+一个
+  按钮；统一反馈（状态栏色点 + 右下 toast 自动过期）；
+  Inspector 当前场景上下文卡；渐进揭示提示（第 3 章快照、
+  5 场景结构重组、万字 Compile，可关闭不重弹）。
+- **写作内核**：编辑器探针结论保留 Textarea + 指示增强
+  （理由见工程指导阶段 3，不冒充换内核）；SmartType 式补全
+  （中文正文下人物/别名/地点/世界观条目候选，点击只补后缀）；
+  图谱 Tab/Shift+Tab 选节点、Alt+方向键微移、双击打开、
+  大图（>30 节点）按组折叠；Freeform 卡片像素真拖拽；
+  Beat 画布拖空白平移+滚轮/按钮缩放 50%–200%。音效保持
+  Erika 5 真实录音，无录音事件继续静音不合成。
+- **成品互通**：Compile 预览诚实标注（结构示意非像素级、
+  页数估算、域更新说明）；DOCX 目录 PAGEREF 页码域+逐章
+  STYLEREF 页眉，ODT 真实 index 目录+chapter 页眉域；图片
+  压缩重编码模式（限长边 1600、只保留更小结果）；关系图与
+  The Press Folio 新增 PNG 导出（resvg 2x 光栅，文字用系统
+  字体）；远程 AI 端点 https 经 rustls+webpki 根证书校验
+  （默认仍关，永不降级明文）；全部检查真后台线程（进度/
+  取消/结果回收）；术语检查认英文词形（复数/所有格/时态
+  不误报、词边界不误命中）。
+- **无障碍分发**：全界面字号缩放扩大（text_size token 全覆盖，
+  正文独立字号不受影响；活动栏 8px 标签与图谱 zoom 字号
+  除外，200% 遮挡待真机）；Linux 优先，AppImage/Flatpak
+  脚本与清单保留，本环境无 appimagetool/flatpak-builder，
+  产出尝试结果如实记录于 docs/DISTRIBUTION.md。
+- 红线不变：Rust+GPUI、数据层不破坏（项目 DB/Markdown schema
+  未变，layout.json 只加可选字段）、AI 不擅自改稿、真实录音、
+  正文对比度下限 7:1、IME 不劫持、只读 guard、功能不回退。
+  真机验收攒一趟：docs/V2-真机验收卡.md（约 30 分钟编号回报）；
+  预览 `preview/nocturne-desk-preview.html` 为复刻预览，非真机截图。
+
+## 功能（v1.3.0 呈现收敛，阶段 4）
+
+依据 `docs/v1.2.0-呈现规划与反馈.md` 第 7 节页面呈现地图逐页收敛，
+参考 Scrivener / Final Draft / Scrite 做减少而非新增：
+
+- **第一屏只做一件事**：Dashboard 继续写作+进度、Manuscript 纸面
+  （工具栏只留标题/双语/专注）、Focus 只剩纸面与当前行、
+  Characters 卡片+关系图、World 分类树+条目、Plot 看板/大纲/
+  Corkboard、Timeline 泳道+冲突摘要、Knowledge 术语+检查、
+  AI 模型状态+任务+Diff Review、The Press 预览+导出、
+  Studio 主题/纸/灯/声音/画质。引导首次只显示 3 步。
+- **高级项折叠、功能不删**：49 个折叠区统一注册
+  （`src/presentation.rs`），默认折叠；点折叠头展开，或在命令
+  面板（Ctrl+K）搜区名跳转展开。有活状态的区（引用、检查结果、
+  正在用的工具、当前结构视图）自动露出并在折叠头显示摘要。
+- **折叠状态可记忆**：存数据根 `layout.json` 的
+  `section_expanded`，不进项目数据库；旧配置无此字段照常加载。
+- **左栏/工具栏统一**：活动栏分写作/知识两组、中文短标签；
+  各页统一页头与折叠头样式；调试信息（HUD、召回测试、内部
+  ID/路径/实现说明）默认隐藏或弱化。
+- 红线不变：功能不回退、数据层不动、现代主题安全阀、只读
+  guard、满版纸面与真实录音音效保留。真机待验清单见
+  docs/REGRESSION.md v1.3.0 节；预览
+  `preview/nocturne-desk-preview.html` 为复刻预览，非真机截图。
 
 ## 功能（v1.2.0 呈现优化，阶段 1–3）
 
@@ -71,7 +148,7 @@ Local-first AI 小说创作工作空间。**Rust + GPUI 原生桌面应用**（�
 - **R-22 专业剧本模式**：项目类型小说/剧本/舞台剧/广播剧；Element 状态机（场景头/动作/角色/括号/对话/转场，Enter/Tab 推进、Ctrl+1..6 切换）；自动格式（场景头与角色名大写、对话缩进、角色列、转场右对齐）；双人对话并排；分页与场景编号（锁定后插入得 A/B 号）；Format Assistant 八类检查（未定义角色/空场景/格式不一致/连续动作/缺场景头/对话过长/孤儿对话/空元素）只报告、一键修复二次确认；标题页/页码/页眉/修订色；制作报表（角色/场景/地点/日夜/内外景）；与小说共享人物/世界观/时间线/版本/AI；小说↔剧本互转需确认；剧本 PDF 基础版式导出（分页/场景号/大写测试验证）。
 - **R-26 多语言扩展**：源语言 + 1..N 目标语言，架构不写死中英，新增第三语言不破坏旧双语数据（迁移测试）；术语表别名/词性/大小写复数规则/禁用译名/上下文示例，CSV/TMX 导入导出往返一致；翻译进度仪表盘（已译/未译/待复核/过期，可按章筛选）；左右对照/上下对照/分册导出保留场景 ID 对齐；标点本地化提示与每语言字数比阈值；源文改动只标过期不静默覆盖译文。
 - **R-37 无障碍/国际化/IME**：键盘全流程与焦点顺序、对话框 Esc 关闭、高对比模式、减少动态开关、界面字号缩放 80%–200%、中英界面字符串资源表、日期数字本地化；对比度审计深/浅/高对比主要文本全部 ≥4.5:1（`--contrast-audit`）；IME 矩阵 fcitx5 中文 20 项 + 日/韩/越基础项（docs/REGRESSION.md）。
-- **R-40 分发/更新/跨平台**：tar.gz 双包 + `install.sh --prefix` 自定义目录（实测）+ AppImage 构建脚本（AppDir 已验证；生成 .AppImage 需 appimagetool，本环境无）+ Flatpak 清单（沙箱限制如实标注）；手动检查更新（不后台联网、SHA256 校验、变更说明、回滚路径、升级前自动备份与迁移快照）；数据 schema v10 + 最小兼容版本、降级打开新数据库只读提示；.desktop/MIME 关联/图标/命令补全/--doctor 图形化诊断入口；SBOM 与第三方许可随包。
+- **R-40 分发/更新/跨平台**：tar.gz 双包 + `install.sh --prefix` 自定义目录（实测）+ AppImage 构建脚本（AppDir 已验证；生成 .AppImage 需 appimagetool，本环境无）+ Flatpak 清单（沙箱限制如实标注）；自动更新提醒（打开时后台查、只提醒不自动安装、失败静默）+ 手动检查（SHA256 校验、变更说明、回滚路径、升级前自动备份与迁移快照）；数据 schema v10 + 最小兼容版本、降级打开新数据库只读提示；.desktop/MIME 关联/图标/命令补全/--doctor 图形化诊断入口；SBOM 与第三方许可随包。
 - 已知简化（不冒充完成）：屏幕阅读器全遍历未验收（GPUI 0.3 AccessKit 限制，docs/ACCESSIBILITY.md）；高 DPI/200% 缩放与 IME 真机待验；字号缩放作用于 Professional 页与标题层级；竖排/RTL 为 P3 研究不承诺；AppImage 未产出文件（无 appimagetool）、Flatpak 未构建（无 flatpak-builder）；Windows/macOS 未真机（docs/DISTRIBUTION.md）；更新未做代码签名，完整性靠 SHA256。
 
 ## 功能（v0.9.2 补轮：R-04/R-09/R-10/R-24/R-32/R-34/R-36）

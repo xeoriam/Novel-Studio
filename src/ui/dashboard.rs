@@ -13,27 +13,27 @@ impl NovelStudio {
             .flex_col()
             .gap(px(space::S4));
         let Some(p) = &self.project else {
-            return page.child(self.empty_project(t));
+            return page.child(self.empty_project(t, cx));
         };
         let stats = p.stats();
+        page = page.child(self.hint_banner(t, cx));
         let progress = if p.meta.target_words > 0 {
             (stats.total_words as f64 / p.meta.target_words as f64 * 100.0).min(100.0)
         } else {
             0.0
         };
-        if self.desk_enabled() {
-            page = page.child(self.desk_strip(t, cx));
-        }
+        // v1.3.0: no desk decoration on Dashboard; first screen is
+        // project + progress + continue writing (doc §7).
         page = page
             .child(
                 div()
-                    .text_size(px(text_size::XL))
+                    .text_size(px(crate::theme::scaled_text(text_size::XL)))
                     .text_color(t.text_primary)
                     .child(p.meta.name.clone()),
             )
             .child(
                 div()
-                    .text_size(px(text_size::BASE))
+                    .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                     .text_color(t.text_secondary)
                     .child(p.meta.description.clone()),
             );
@@ -41,13 +41,12 @@ impl NovelStudio {
         let stat = |label: &str, value: String| {
             card(t).flex_1().child(section_title(t, label)).child(
                 div()
-                    .text_size(px(text_size::XL))
+                    .text_size(px(crate::theme::scaled_text(text_size::XL)))
                     .text_color(t.text_primary)
                     .child(value),
             )
         };
-        page = page.child(
-            div()
+        let stat_cards = div()
                 .flex()
                 .gap(px(space::S3))
                 .child(stat("总字数 Words", stats.total_words.to_string()))
@@ -59,15 +58,14 @@ impl NovelStudio {
                     "人物 / 设定",
                     format!("{} / {}", stats.character_count, stats.world_count),
                 ))
-                .child(stat("最后编辑", format_time(stats.last_edited))),
-        );
+                .child(stat("最后编辑", format_time(stats.last_edited)));
         // progress
         page = page.child(
             card(t)
                 .child(section_title(t, "Project Progress 写作进度"))
                 .child(
                     div()
-                        .text_size(px(text_size::SM))
+                        .text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_secondary)
                         .child(format!(
                             "{} / {} 字（{:.1}%）",
@@ -94,7 +92,7 @@ impl NovelStudio {
             continue_card = continue_card
                 .child(
                     div()
-                        .text_size(px(text_size::LG))
+                        .text_size(px(crate::theme::scaled_text(text_size::LG)))
                         .text_color(t.text_primary)
                         .child(sc.title.clone()),
                 )
@@ -110,7 +108,7 @@ impl NovelStudio {
         } else {
             continue_card = continue_card.child(
                 div()
-                    .text_size(px(text_size::SM))
+                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_muted)
                     .child("暂无场景，先新建一个章节。"),
             );
@@ -185,31 +183,43 @@ impl NovelStudio {
                 .child(continue_card)
                 .child(quick),
         );
-        page = page.child(self.view_export_panel(t, cx, ""));
-        // detailed statistics (v0.4.0, real local data only)
-        {
+        page = page.child(fold_header(t, cx, "dashboard:export",
+            self.section_open("dashboard:export"), None));
+        if self.section_open("dashboard:export") {
+            page = page.child(self.view_export_panel(t, cx, ""));
+        }
+        // detailed statistics (v0.4.0) folded by default (v1.3.0)
+        page = page.child(fold_header(t, cx, "dashboard:stats",
+            self.section_open("dashboard:stats"),
+            Some(format!("总字数 {} · {} 章 · {} 场景 · 人物/设定 {}/{}",
+                stats.total_words, stats.chapter_count, stats.scene_count,
+                stats.character_count, stats.world_count))));
+        if self.section_open("dashboard:stats") {
+            page = page.child(stat_cards);
+        }
+        if self.section_open("dashboard:stats") {
             let d = p.detailed_stats();
             let max_ch = d.chapter_words.iter().map(|x| x.1).max().unwrap_or(1).max(1);
             let max_day = d.daily_words.iter().map(|x| x.1).max().unwrap_or(1).max(1);
             let bar_row = |label: String, value: usize, max: usize, suffix: &str| {
                 div().flex().items_center().gap(px(space::S2))
-                    .child(div().w(px(180.0)).text_size(px(text_size::SM))
+                    .child(div().w(px(180.0)).text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_secondary).child(label))
                     .child(div().flex_1().h(px(8.0)).rounded(px(4.0)).bg(t.bg_hover)
                         .child(div().h_full()
                             .w(relative((value as f32 / max as f32).clamp(0.0, 1.0)))
                             .rounded(px(4.0)).bg(t.accent)))
-                    .child(div().w(px(110.0)).text_size(px(text_size::SM))
+                    .child(div().w(px(110.0)).text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_muted)
                         .child(format!("{value} {suffix}")))
             };
             let mut stats_card = card(t)
                 .child(section_title(t, "Project Statistics 项目统计"))
-                .child(div().text_size(px(text_size::SM)).text_color(t.text_muted).child(
+                .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted).child(
                     format!("中文 {} 字 · 英文 {} 词（正文实数）", d.zh_words, d.en_words)))
                 .child(section_title(t, "各章字数"));
             if d.chapter_words.is_empty() {
-                stats_card = stats_card.child(div().text_size(px(text_size::SM))
+                stats_card = stats_card.child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_muted).child("暂无章节。"));
             }
             let cw_page = self.list_pages.get("dash-chapters").copied().unwrap_or(0);
@@ -224,7 +234,7 @@ impl NovelStudio {
             }
             stats_card = stats_card.child(section_title(t, "每日新增字数（快照推导，近似）"));
             if d.daily_words.is_empty() {
-                stats_card = stats_card.child(div().text_size(px(text_size::SM))
+                stats_card = stats_card.child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_muted)
                     .child("尚无足够快照推导每日字数（写作并保存后自动积累，Ctrl+S 可手动快照）。"));
             }
@@ -238,7 +248,7 @@ impl NovelStudio {
             }
             stats_card = stats_card.child(section_title(t, "人物出场频次 / 场景状态分布"));
             if d.character_appearances.is_empty() {
-                stats_card = stats_card.child(div().text_size(px(text_size::SM))
+                stats_card = stats_card.child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_muted).child("暂无人物。"));
             }
             let ca_page = self.list_pages.get("dash-characters").copied().unwrap_or(0);
@@ -246,7 +256,7 @@ impl NovelStudio {
                 crate::paging::page_slice(&d.character_appearances, ca_page, 15);
             for (name, scene_count, mentions) in ca_slice {
                 stats_card = stats_card.child(div()
-                    .text_size(px(text_size::SM)).text_color(t.text_secondary)
+                    .text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                     .child(format!("{name}：出场 {scene_count} 个场景 · 提及 {mentions} 次")));
             }
             if ca_win.total_pages > 1 {
@@ -255,46 +265,45 @@ impl NovelStudio {
             let status_line = d.scene_status.iter()
                 .map(|(st, n)| format!("{st} {n}")).collect::<Vec<_>>().join(" · ");
             stats_card = stats_card.child(div()
-                .text_size(px(text_size::SM)).text_color(t.text_muted)
+                .text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted)
                 .child(format!("场景状态：{}", if status_line.is_empty() { "—".into() } else { status_line })));
             if !d.daily_activity.is_empty() {
                 let act_line = d.daily_activity.iter()
                     .map(|(date, n)| format!("{date} {n} 条")).collect::<Vec<_>>().join(" · ");
                 stats_card = stats_card.child(div()
-                    .text_size(px(text_size::SM)).text_color(t.text_muted)
+                    .text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted)
                     .child(format!("活动日志（按日）：{act_line}")));
             }
             page = page.child(stats_card);
         }
-        // recent activity
+        // recent activity, folded by default (v1.3.0)
+        page = page.child(fold_header(t, cx, "dashboard:activity",
+            self.section_open("dashboard:activity"), None));
         let mut activity = card(t).child(section_title(t, "Recent Activity 最近活动"));
         for (text, at) in p.recent_activity(8) {
             activity = activity.child(
                 div()
                     .flex()
                     .gap(px(space::S3))
-                    .text_size(px(text_size::SM))
+                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .child(div().text_color(t.text_muted).child(format_time(at)))
                     .child(div().text_color(t.text_secondary).child(text)),
             );
         }
-        page = page.child(activity);
-        // v0.8.1 R-05/R-23 entry points + panels
-        page = page.child(div().flex().gap(px(space::S2))
-            .child(btn(t, "dash-templates", "模板库 Templates", self.writing.show_templates)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.writing.show_templates = !this.writing.show_templates;
-                    cx.notify();
-                })))
-            .child(btn(t, "dash-reports", "报告中心 Reports", self.writing.show_reports)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.writing.show_reports = !this.writing.show_reports;
-                    cx.notify();
-                }))));
-        if self.writing.show_templates {
+        if self.section_open("dashboard:activity") {
+            page = page.child(activity);
+        }
+        // v0.8.1 R-05/R-23 panels; v1.3.0 remembered folds
+        // (show_templates/show_reports kept in sync for the
+        // command-palette quick commands).
+        page = page.child(fold_header(t, cx, "dashboard:templates",
+            self.section_open("dashboard:templates"), None));
+        if self.section_open("dashboard:templates") || self.writing.show_templates {
             page = page.child(self.templates_panel(t, cx));
         }
-        if self.writing.show_reports {
+        page = page.child(fold_header(t, cx, "dashboard:reports",
+            self.section_open("dashboard:reports"), None));
+        if self.section_open("dashboard:reports") || self.writing.show_reports {
             page = page.child(self.reports_panel(t, cx));
         }
         page = page.child(self.onboarding_panel(t, cx));

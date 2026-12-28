@@ -28,6 +28,7 @@ pub(crate) struct ProUi {
     pub(crate) lang_label: Entity<InputState>,
     pub(crate) glossary_path: Entity<InputState>,
     pub(crate) manifest_path: Entity<InputState>,
+    pub(crate) update_url_input: Entity<InputState>,
 }
 
 impl ProUi {
@@ -49,7 +50,9 @@ impl ProUi {
             lang_code: make_input(window, cx, "语言代码，如 ja / fr / ko"),
             lang_label: make_input(window, cx, "语言名称，如 日本語"),
             glossary_path: make_input(window, cx, "术语表 CSV/TMX 文件路径（导入）"),
-            manifest_path: make_input(window, cx, "更新清单 JSON 路径（手动检查，不后台联网）"),
+            manifest_path: make_input(window, cx, "更新清单 JSON 路径（手动检查本地清单）"),
+            update_url_input: make_input(window, cx,
+                "更新源 URL（留空=GitHub Releases；或填 version.json 地址）"),
         }
     }
 }
@@ -79,7 +82,7 @@ impl NovelStudio {
             .flex_col()
             .gap(px(space::S4))
             .child(div()
-                .text_size(px(self.a11y.scaled(text_size::LG)))
+                .text_size(px(crate::theme::scaled_text(text_size::LG)))
                 .text_color(t.text_primary)
                 .child(title));
         let mut tab_row = div().flex().gap(px(space::S2)).flex_wrap();
@@ -94,7 +97,7 @@ impl NovelStudio {
         page = page.child(tab_row);
         if self.project.is_none() {
             return page.child(card(t).child(
-                div().text_size(px(text_size::SM)).text_color(t.text_secondary)
+                div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                     .child("还没有打开项目。先在 Dashboard 创建/打开项目，专业化功能与小说模式共享人物/世界观/时间线/版本/AI。")));
         }
         match self.pro.tab {
@@ -159,7 +162,7 @@ impl NovelStudio {
             let count = p.pro_events(&active).iter()
                 .filter(|e| e.group_id == g.id).count();
             groups = groups.child(div().flex().items_center().gap(px(space::S2))
-                .child(div().flex_1().text_size(px(text_size::SM))
+                .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_secondary)
                     .child(format!("{} {} · {count} 个事件",
                         if collapsed { "▸" } else { "▾" }, g.title)))
@@ -200,7 +203,7 @@ impl NovelStudio {
             }
             let eid = e.event.id.clone();
             events = events.child(div().flex().items_center().gap(px(space::S2))
-                .child(div().flex_1().text_size(px(text_size::SM))
+                .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_secondary)
                     .child(format!("{} · {} · 排序 {} · 人物 {} · 关联场景 {} 个",
                         e.event.title, e.time_label(), e.event.story_sort,
@@ -220,7 +223,7 @@ impl NovelStudio {
                     }))));
         }
         if p.pro_events(&active).is_empty() {
-            events = events.child(div().text_size(px(text_size::SM))
+            events = events.child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
                 .text_color(t.text_muted)
                 .child("本线暂无事件。在 Timeline 页新建事件，或切换到其他世界线查看。"));
         }
@@ -229,7 +232,7 @@ impl NovelStudio {
         let aligned: usize = align.iter()
             .flat_map(|(_, rows)| rows.iter().map(|(_, evts)| evts.len())).sum();
         let export = card(t).child(section_title(t, "章节—事件对齐与报告导出"))
-            .child(div().text_size(px(text_size::SM)).text_color(t.text_secondary)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                 .child(format!("对齐视图：{} 章，场景共关联 {aligned} 个事件（节奏/伏笔检查）。",
                     align.len())))
             .child(div().flex().gap(px(space::S2))
@@ -275,7 +278,7 @@ impl NovelStudio {
                     cx.notify();
                 })));
         }
-        head = head.child(row).child(div().text_size(px(text_size::XS))
+        head = head.child(row).child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
             .text_color(t.text_muted)
             .child("Element 状态机：Enter 按 场景头→动作、角色→对话、对话→动作、转场→场景头 推进；Tab 在 动作→角色→括号→对话 间循环；Ctrl+1..6 直接切换元素（本页签内）。场景头/角色/转场自动大写，对话缩进、角色居中列、转场右对齐。"));
         // scene picker
@@ -351,9 +354,9 @@ impl NovelStudio {
         for el in p.script_elements(&current_scene) {
             let del = el.id.clone();
             editor = editor.child(div().flex().items_center().gap(px(space::S2))
-                .child(div().w(px(90.0)).text_size(px(text_size::XS))
+                .child(div().w(px(90.0)).text_size(px(crate::theme::scaled_text(text_size::XS)))
                     .text_color(t.text_muted).child(el.element_kind().label()))
-                .child(div().flex_1().text_size(px(text_size::SM))
+                .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_secondary)
                     .child(format!("{}{}", el.text,
                         if el.dual_group.is_empty() { "" } else { " 〔双人对话〕" })))
@@ -401,7 +404,7 @@ impl NovelStudio {
         // title page settings
         let settings = p.screenplay_settings();
         let title_card = card(t).child(section_title(t, "标题页 / 页眉 / 修订色"))
-            .child(div().text_size(px(text_size::SM)).text_color(t.text_secondary)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                 .child(format!("当前：{} · 编剧 {} · 页码 {} · 场景号 {} · 修订色 {}",
                     settings.title, settings.author,
                     if settings.show_page_numbers { "开" } else { "关" },
@@ -440,7 +443,7 @@ impl NovelStudio {
         for (i, issue) in self.pro.issues.iter().enumerate() {
             let confirming = self.pro.confirm_fix == Some(i);
             let mut row = div().flex().items_center().gap(px(space::S2))
-                .child(div().flex_1().text_size(px(text_size::SM))
+                .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.amber)
                     .child(format!("[{}] {}（场景「{}」）",
                         issue.kind, issue.message, issue.scene_title)));
@@ -538,7 +541,7 @@ impl NovelStudio {
                     }))));
         let report = p.production_report();
         let report_card = card(t).child(section_title(t, "制作报表预览"))
-            .child(div().text_size(px(text_size::SM)).text_color(t.text_secondary)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                 .child(format!("场景 {} · 预计 {} 页 · 角色 {} · 地点 {}",
                     report.scene_count, report.page_count,
                     report.character_dialogue.len(), report.locations.len())));
@@ -553,7 +556,7 @@ impl NovelStudio {
         let mut langs = card(t).child(section_title(t,
             "项目语言（源语言 + 1..N 目标语言；新增语言不破坏旧双语数据）"));
         for l in p.languages() {
-            langs = langs.child(div().text_size(px(text_size::SM))
+            langs = langs.child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
                 .text_color(t.text_secondary)
                 .child(format!("{} {} · {} · 字数比 {:.1}–{:.1} · 标点 {}",
                     l.code, l.label,
@@ -600,12 +603,12 @@ impl NovelStudio {
         dash = dash.child(row);
         if !sel.is_empty() {
             let d = p.translation_dashboard(&sel, None);
-            dash = dash.child(div().text_size(px(text_size::SM))
+            dash = dash.child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
                 .text_color(t.text_secondary)
                 .child(format!("{sel}：已译 {} · 未译 {} · 待复核 {} · 过期（源文已改）{}",
                     d.translated, d.untranslated, d.review, d.stale)));
             for r in d.rows.iter().take(30) {
-                dash = dash.child(div().text_size(px(text_size::XS))
+                dash = dash.child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
                     .text_color(if r.ratio_ok { t.text_muted } else { t.amber })
                     .child(format!("{} / {} · {} · 源 {} 字 → 译 {} 字 · 比 {:.2}{}",
                         r.chapter_title, r.scene_title, r.status,
@@ -617,7 +620,7 @@ impl NovelStudio {
         let glossary_count = p.glossary().len();
         let tools = card(t).child(section_title(t,
             "术语表（别名/词性/大小写复数/禁用译名/示例）与多语言导出"))
-            .child(div().text_size(px(text_size::SM)).text_color(t.text_secondary)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                 .child(format!("术语 {glossary_count} 条。CSV/TMX 导入导出往返一致；导出保留场景 ID 对齐标记。")))
             .child(div().flex().gap(px(space::S2)).flex_wrap()
                 .child(btn(t, "gloss-csv", "导出术语 CSV", false)
@@ -738,7 +741,7 @@ impl NovelStudio {
                         cx.notify();
                     }))))
             .child(div().flex().items_center().gap(px(space::S2))
-                .child(div().text_size(px(a.scaled(text_size::SM)))
+                .child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_secondary)
                     .child(format!("界面字号缩放 {:.0}%（80%–200%）", a.ui_scale * 100.0)))
                 .child(btn(t, "a11y-scale-down", "A-", false)
@@ -759,34 +762,98 @@ impl NovelStudio {
             .collect();
         let failed = entries.iter().filter(|e| !e.pass_aa).count();
         let mut audit = card(t).child(section_title(t, "对比度审计（WCAG AA ≥ 4.5:1）"))
-            .child(div().text_size(px(text_size::SM))
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
                 .text_color(if failed == 0 { t.green } else { t.red })
                 .child(format!("深色/浅色/高对比共 {} 对主要文本，未过 {failed} 对。命令行明细：novel-studio --contrast-audit",
                     entries.len())));
         for e in entries.iter().take(8) {
-            audit = audit.child(div().text_size(px(text_size::XS))
+            audit = audit.child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
                 .text_color(t.text_muted)
                 .child(format!("{} {} {:.2}:1", e.theme, e.pair, e.ratio)));
         }
         let limits = card(t).child(section_title(t, "如实标注的限制"))
-            .child(div().text_size(px(text_size::SM)).text_color(t.text_secondary)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                 .child("屏幕阅读器：GPUI 0.3 对自绘元素的 AccessKit 树支持有限，本版提供窗口标题/工具提示/文本内容与完整键盘路径，不声称读屏全遍历已验收（见 docs/ACCESSIBILITY.md）。高 DPI：跟随 Wayland 缩放（1x/1.25x/1.5x/2x 真机待验）。竖排/RTL：P3 研究，不承诺。IME：fcitx5 中文 20 项 + 日/韩/越基础项矩阵见 docs/REGRESSION.md，真机执行待回报。"))
-            .child(div().text_size(px(text_size::SM)).text_color(t.text_secondary)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                 .child(format!("日期/数字本地化示例：{} · {} 字",
                     crate::a11y::format_date_locale(store::now_secs_pub(), &a.ui_lang),
                     crate::a11y::format_number_locale(300000, &a.ui_lang, true))));
-        settings = settings.child(div().text_size(px(text_size::XS))
+        settings = settings.child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
             .text_color(t.text_muted)
             .child("字号缩放作用于本页与标题层级；正文字号在专注/样式设置中独立调节（全界面像素级缩放为已知简化）。"));
-        div().flex().flex_col().gap(px(space::S4)).child(settings).child(audit).child(limits)
+        let mut col = div().flex().flex_col().gap(px(space::S4)).child(settings);
+        col = col.child(fold_header(t, cx, "professional:audit",
+            self.section_open("professional:audit"),
+            Some(format!("{} 对主要文本，未过 {} 对", entries.len(), failed))));
+        if self.section_open("professional:audit") {
+            col = col.child(audit).child(limits);
+        }
+        col
     }
 
     // ---- R-40 ----
     fn pro_update_tab(&self, t: &Tokens, cx: &mut Context<Self>) -> Div {
         let p = self.project.as_ref().unwrap();
         let mut update = card(t).child(section_title(t,
-            "手动检查更新（默认不后台联网；你触发才查）"))
-            .child(div().text_size(px(text_size::SM)).text_color(t.text_secondary)
+            "检查更新（打开时自动提醒；只提醒，不自动下载安装）"))
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
+                .child("每次打开时后台查一次版本：有新版弹提醒并在状态栏给出「打开下载页」；没网/超时/私有仓库 404 一律静默，不打扰。只发一个版本 GET，不带项目数据与标识；下载与安装仍由你确认，安装前核对 SHA256。默认源是 GitHub 仓库 xeoriam/Novel-Studio 的 Releases——仓库私有期间未认证访问返回 404，提醒不会触发；仓库公开并发布 Release 后自动生效，也可改填可访问的 version.json 地址。"))
+            .child(div().flex().gap(px(space::S2)).flex_wrap()
+                .child(btn(t, "upd-auto-toggle",
+                    if self.update_auto_check { "自动检查：开（点此关闭）" }
+                    else { "自动检查：关（点此开启）" },
+                    self.update_auto_check)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.update_auto_check = !this.update_auto_check;
+                        this.status_msg = if this.update_auto_check {
+                            "已开启打开时自动检查更新".into()
+                        } else {
+                            "已关闭自动检查更新（仍可手动立即检查）".into()
+                        };
+                        this.persist_layout();
+                        cx.notify();
+                    })))
+                .child(btn(t, "upd-check-now", "立即联网检查", true)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.update_url = this.pro.update_url_input
+                            .read(cx).value().trim().to_string();
+                        this.persist_layout();
+                        this.start_update_check(true);
+                        cx.notify();
+                    })))
+                .when_some(self.update_available.clone(), |d, upd| {
+                    let url = upd.url.clone();
+                    let ver = upd.latest.clone();
+                    d.child(btn(t, "upd-open-page",
+                        format!("打开下载页（{ver}）"), false)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.status_msg = match crate::update::open_download_page(&url) {
+                                Ok(()) => "已打开下载页；下载后请核对 SHA256 再安装".into(),
+                                Err(e) => format!("打开下载页失败: {e}"),
+                            };
+                            cx.notify();
+                        })))
+                    .child(btn(t, "upd-dismiss", "不再提醒此版", false)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.update_dismissed_version = ver.clone();
+                            this.update_available = None;
+                            this.status_msg = format!("已跳过 {ver}，更高版本仍会提醒");
+                            this.persist_layout();
+                            cx.notify();
+                        })))
+                }))
+            .child(div().flex().gap(px(space::S2))
+                .child(div().flex_1().child(Input::new(&self.pro.update_url_input)))
+                .child(btn(t, "upd-save-url", "保存更新源", false)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.update_url = this.pro.update_url_input
+                            .read(cx).value().trim().to_string();
+                        this.status_msg = format!("更新源已保存：{}",
+                            crate::update::effective_url(&this.update_url));
+                        this.persist_layout();
+                        cx.notify();
+                    }))))
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                 .child(format!("当前版本 {} · 数据 schema v{}（最小兼容 v{}）{}",
                     doctor::VERSION, p.schema_version,
                     crate::store::structure::MIN_COMPATIBLE_SCHEMA,
@@ -822,18 +889,24 @@ impl NovelStudio {
                         cx.notify();
                     }))));
         if !self.pro.update_result.is_empty() {
-            update = update.child(div().text_size(px(text_size::SM))
+            update = update.child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
                 .text_color(t.text_secondary).child(self.pro.update_result.clone()));
         }
         for (at, from, to, path) in p.update_log() {
-            update = update.child(div().text_size(px(text_size::XS))
+            update = update.child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
                 .text_color(t.text_muted)
                 .child(format!("{} · {from} → {to} · 备份 {path}",
                     crate::a11y::format_date_locale(at, &self.a11y.ui_lang))));
         }
         let dist = card(t).child(section_title(t, "分发与桌面集成"))
-            .child(div().text_size(px(text_size::SM)).text_color(t.text_secondary)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                 .child("tar.gz 预编译包 + install.sh（支持 --prefix 自定义目录）+ AppImage 构建脚本 scripts/build-appimage.sh + Flatpak 清单 packaging/（沙箱限制：Git/Restic/Ollama 本机集成在沙箱内受限，见 docs/DISTRIBUTION.md）。桌面集成：.desktop + MIME 关联（.novel/.md）+ 图标 + bash/zsh/fish 命令补全（packaging/completions/）。诊断：novel-studio --doctor 或本页。跨平台：Linux/Wayland 优先，Windows/macOS 未真机（路径/字体/输入法差异见 docs/DISTRIBUTION.md）。第三方许可与 SBOM 随包：LICENSE-NOTICE.md / SBOM.md。"));
-        div().flex().flex_col().gap(px(space::S4)).child(update).child(dist)
+        let mut col = div().flex().flex_col().gap(px(space::S4)).child(update);
+        col = col.child(fold_header(t, cx, "professional:dist",
+            self.section_open("professional:dist"), None));
+        if self.section_open("professional:dist") {
+            col = col.child(dist);
+        }
+        col
     }
 }

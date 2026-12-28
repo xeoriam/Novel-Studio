@@ -3,11 +3,13 @@
 //! Both consume the format-neutral [`BookDoc`] + [`ExportOptions`]
 //! and derive page geometry/type metrics from the same template, so
 //! 投稿版/打印版/简洁版 look consistent across formats. Known model
-//! differences (also in docs/EXPORT.md): DOCX/ODT headers carry the
-//! book title only (per-chapter running heads would need a section /
-//! master page per chapter; PDF has them), and their static TOC has
-//! no page numbers (pagination belongs to the reader; PDF computes
-//! real numbers). Images embed natively in both.
+//! v2.0.0: DOCX headers carry the book title plus a STYLEREF
+//! field for the current chapter (per-chapter running head
+//! without sections), TOC entries carry PAGEREF fields to
+//! chapter bookmarks; ODT headers use a chapter field and the
+//! TOC is a real index with page-number entry templates.
+//! Static entries remain readable without field updates;
+/// page numbers materialise when the reader updates fields.
 
 use super::model::*;
 use super::zip::{xml_escape, xml_escape_into, zip_write, ZipEntry};
@@ -165,8 +167,18 @@ pub fn build_docx_book(doc: &BookDoc, opts: &ExportOptions) -> Vec<u8> {
         // TOC field (Word/LibreOffice can update page numbers) with
         // static entries as the field result for readers that do not.
         body.push_str("<w:p><w:r><w:fldChar w:fldCharType=\"begin\"/></w:r>            <w:r><w:instrText xml:space=\"preserve\"> TOC \\o \"1-2\" \\h \\z \\u </w:instrText></w:r>            <w:r><w:fldChar w:fldCharType=\"separate\"/></w:r></w:p>");
-        for ch in &doc.chapters {
-            docx_para(&mut body, Some("TOC1"), &ch.title, "");
+        for (ci, ch) in doc.chapters.iter().enumerate() {
+            // v2.0.0: static title + PAGEREF field to the chapter
+            // bookmark (true page number after field update).
+            body.push_str(&format!(
+                "<w:p><w:pPr><w:pStyle w:val=\"TOC1\"/></w:pPr>\
+                 <w:r><w:t xml:space=\"preserve\">{}</w:t></w:r>\
+                 <w:r><w:tab/></w:r>\
+                 <w:r><w:fldChar w:fldCharType=\"begin\"/></w:r>\
+                 <w:r><w:instrText xml:space=\"preserve\"> PAGEREF _Toc_ch{ci} \\h </w:instrText></w:r>\
+                 <w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>\
+                 <w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:p>",
+                xml_escape(&ch.title)));
             if opts.toc_depth >= 2 {
                 for block in &ch.blocks {
                     if let Block::SceneHeading(t) = block {
@@ -196,7 +208,12 @@ pub fn build_docx_book(doc: &BookDoc, opts: &ExportOptions) -> Vec<u8> {
             ""
         };
         if !ch.title.is_empty() {
-            docx_para(&mut body, Some("Heading1"), &ch.title, ppr);
+            body.push_str(&format!(
+                "<w:p><w:pPr><w:pStyle w:val=\"Heading1\"/>{ppr}</w:pPr>\
+                 <w:bookmarkStart w:id=\"{}\" w:name=\"_Toc_ch{i}\"/>\
+                 <w:r><w:t xml:space=\"preserve\">{}</w:t></w:r>\
+                 <w:bookmarkEnd w:id=\"{}\"/></w:p>",
+                100 + i, xml_escape(&ch.title), 100 + i));
         }
         for block in &ch.blocks {
             match block {
@@ -424,7 +441,12 @@ pub fn build_docx_book(doc: &BookDoc, opts: &ExportOptions) -> Vec<u8> {
          <w:hdr xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\
          <w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr>\
          <w:r><w:rPr><w:sz w:val=\"18\"/><w:color w:val=\"666666\"/></w:rPr>\
-         <w:t xml:space=\"preserve\">{}</w:t></w:r></w:p></w:hdr>",
+         <w:t xml:space=\"preserve\">{} · </w:t></w:r>\
+         <w:r><w:rPr><w:sz w:val=\"18\"/><w:color w:val=\"666666\"/></w:rPr>\
+         <w:fldChar w:fldCharType=\"begin\"/></w:r>\
+         <w:r><w:instrText xml:space=\"preserve\"> STYLEREF \"heading 1\" </w:instrText></w:r>\
+         <w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>\
+         <w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:p></w:hdr>",
         xml_escape(&opts.header_template.replace("{project_title}", &doc.title).replace("{author}", opts.effective_author()))
     );
     let footer = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
@@ -561,7 +583,17 @@ pub fn build_odt_book(doc: &BookDoc, opts: &ExportOptions) -> Vec<u8> {
         let style = if need_break { "TocHeadingBreak" } else { "TocHeading" };
         body.push_str(&format!("<text:h text:style-name=\"{style}\">目录</text:h>"));
         // Real ODT table-of-content field + static entries as result.
-        body.push_str("<text:table-of-content text:name=\"TOC\"><text:table-of-content-source text:outline-level=\"2\"/>");
+        body.push_str(
+            "<text:table-of-content text:name=\"TOC\">\
+             <text:table-of-content-source text:outline-level=\"2\">\
+             <text:index-title-template text:style-name=\"TocHeading\">目录</text:index-title-template>\
+             <text:index-entry-template text:outline-level=\"1\" text:style-name=\"TocEntry\">\
+             <text:index-entry-text/><text:index-entry-tab-stop style:type=\"right\" style:leader-char=\".\"/>\
+             <text:index-entry-page-number/></text:index-entry-template>\
+             <text:index-entry-template text:outline-level=\"2\" text:style-name=\"TocEntry2\">\
+             <text:index-entry-text/><text:index-entry-tab-stop style:type=\"right\" style:leader-char=\".\"/>\
+             <text:index-entry-page-number/></text:index-entry-template>\
+             </text:table-of-content-source><text:index-body>");
         for ch in &doc.chapters {
             body.push_str(&format!(
                 "<text:p text:style-name=\"TocEntry\">{}</text:p>",
@@ -576,7 +608,7 @@ pub fn build_odt_book(doc: &BookDoc, opts: &ExportOptions) -> Vec<u8> {
                 }
             }
         }
-        body.push_str("</text:table-of-content>");
+        body.push_str("</text:index-body></text:table-of-content>");
         need_break = true;
     }
     for (i, ch) in doc.chapters.iter().enumerate() {
@@ -683,7 +715,8 @@ pub fn build_odt_book(doc: &BookDoc, opts: &ExportOptions) -> Vec<u8> {
         named_styles = odt_named_styles(&m, indent_cm),
         header_footer = if opts.header_footer {
             format!(
-                "<style:header><text:p text:style-name=\"HeaderFooter\">{}</text:p></style:header>\
+                "<style:header><text:p text:style-name=\"HeaderFooter\">{} · \
+                 <text:chapter text:display=\"name\" text:outline-level=\"1\"/></text:p></style:header>\
                  <style:footer><text:p text:style-name=\"HeaderFooter\">\
                  <text:page-number text:select-page=\"current\"/></text:p></style:footer>",
                 xml_escape(&opts.header_template.replace("{project_title}", &doc.title).replace("{author}", opts.effective_author()))
@@ -948,6 +981,10 @@ mod tests {
         assert!(document.contains("雾港全景"), "caption");
         let header = zip_text(&docx, "word/header1.xml");
         assert!(header.contains("雾港来信"));
+        // v2.0.0 per-chapter header + TOC page refs
+        assert!(header.contains("STYLEREF"), "chapter running head field");
+        assert!(document.contains("PAGEREF _Toc_ch0"), "TOC page ref");
+        assert!(document.contains("bookmarkStart"), "chapter bookmark");
         let footer = zip_text(&docx, "word/footer1.xml");
         assert!(footer.contains("PAGE"), "page number field");
         let entries = read_zip(&docx).unwrap();
@@ -962,6 +999,9 @@ mod tests {
         let styles = zip_text(&odt, "styles.xml");
         assert!(styles.contains("master-page") && styles.contains("page-number"));
         assert!(styles.contains("雾港来信"), "header book title");
+        assert!(styles.contains("text:chapter"), "ODT chapter header field");
+        assert!(content.contains("index-entry-page-number"), "ODT TOC page numbers");
+        assert!(content.contains("index-body"), "ODT TOC index body");
         let entries = read_zip(&odt).unwrap();
         assert_eq!(entries[0].0, "mimetype");
         assert!(entries.iter().any(|(n, _)| n == "Pictures/image2.png"));

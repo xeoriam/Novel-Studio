@@ -21,6 +21,7 @@ impl NovelStudio {
         o.revision_mode = self.compile_revision_mode.clone();
         o.ai_content_mode = self.compile_ai_mode.clone();
         o.toc_depth = if self.compile_scene_titles { 2 } else { 1 };
+        o.image_mode = self.export_image_mode.clone();
         o
     }
 
@@ -54,6 +55,7 @@ impl NovelStudio {
         preset.ai_content_mode = self.compile_ai_mode.clone();
         preset.bilingual = self.compile_bilingual.clone();
         preset.html_split = self.compile_html_split;
+        preset.image_mode = self.export_image_mode.clone();
         preset.author = self.export_author.read(cx).value().to_string();
         let split = |v: String| -> Vec<String> {
             v.split(['，', ',', ';', '；']).map(|x| x.trim().to_string())
@@ -79,10 +81,30 @@ impl NovelStudio {
         preset.formats = formats;
         let base = self.export_options();
         let cancel = store::CancelToken::new();
+        self.job_cancel = Some(cancel.clone());
+        let total = preset.formats.len();
+        let mut job = crate::v2::JobState::new("编译导出", total);
+        job.phase = crate::v2::JobPhase::Running;
+        self.job = Some(job);
+        let mut progress = (0usize, total);
         let result = self.project.as_mut().map(|p| {
-            p.compile(&preset, &base, has_unsaved, &cancel, &mut |_| {})
+            p.compile(&preset, &base, has_unsaved, &cancel, &mut |pr| {
+                progress = (pr.done, pr.total);
+            })
         });
-        self.status_msg = match result {
+        let mut job = crate::v2::JobState::new("编译导出", progress.1);
+        job.done = progress.0;
+        job.phase = match &result {
+            Some(Ok(_)) => crate::v2::JobPhase::Done,
+            _ => crate::v2::JobPhase::Failed,
+        };
+        self.job = Some(job);
+        self.job_cancel = None;
+        if matches!(result, Some(Ok(_))) {
+            self.exported_once = true;
+            self.persist_layout();
+        }
+        let msg = match result {
             Some(Ok(outcome)) => format!(
                 "编译完成：{} 个文件（{}）· {} · 清单 {} · 安全快照 {}",
                 outcome.files.len(),
@@ -97,6 +119,7 @@ impl NovelStudio {
             Some(Err(e)) => format!("编译失败（原项目不变）: {e}"),
             None => "无当前项目".into(),
         };
+        self.push_toast(msg);
         self.export_pending = None;
         self.export_preview = None;
     }
@@ -189,10 +212,15 @@ impl NovelStudio {
                             .ok_or_else(|| anyhow::anyhow!("编译未生成文件")))
                 }
             });
-            self.status_msg = match result {
-                Ok(path) => format!("已导出: {}", path.display()),
+            let msg = match result {
+                Ok(path) => {
+                    self.exported_once = true;
+                    format!("已导出: {}", path.display())
+                }
                 Err(e) => format!("导出失败: {e}"),
             };
+            self.persist_layout();
+            self.push_toast(msg);
         }
         self.export_preview = None;
     }
@@ -295,7 +323,7 @@ impl NovelStudio {
                     this.refresh_export_preview();
                     cx.notify();
                 })))
-            .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                 .child("编译排除（compile_include=0）的场景始终不导出"))
     }
 
@@ -424,13 +452,24 @@ impl NovelStudio {
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.compile_html_split = !this.compile_html_split;
                         cx.notify();
+                    })))
+                .child(btn(t, SharedString::from(format!("{prefix}compile-image-mode")),
+                    format!("图片：{}（切换）", match self.export_image_mode.as_str() {
+                        "compress" => "压缩重编码", "omit" => "不嵌入", _ => "原图嵌入" }),
+                    self.export_image_mode != "embed")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.export_image_mode = match this.export_image_mode.as_str() {
+                            "embed" => "compress", "compress" => "omit",
+                            _ => "embed",
+                        }.to_string();
+                        cx.notify();
                     }))))
             .child(field_label(t, "作者 / 预设名 / 状态过滤 / 标签过滤"))
             .child(Input::new(&self.export_author))
             .child(Input::new(&self.export_preset_name))
             .child(Input::new(&self.export_filter_status))
             .child(Input::new(&self.export_filter_label))
-            .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                 .child("占位符 {project_title}/{author}/{chapter_title}/{scene_title}/{word_count}/{date} 可用于页眉页脚/封面/章标题模板（预设 JSON 中编辑）；样式继承：项目样式集 → 模板 → 本次覆盖。"))
     }
 
@@ -440,6 +479,8 @@ impl NovelStudio {
         cx: &mut Context<Self>,
         prefix: &str,
     ) -> Div {
+        let export_fold = fold_header(t, cx, "export:advanced",
+            self.section_open("export:advanced"), None);
         let scope_row = self.export_scope_row(t, cx, prefix);
         let compile_row = self.compile_controls_row(t, cx, prefix);
         let template_btn = |id: &'static str, label: &'static str| {
@@ -489,7 +530,7 @@ impl NovelStudio {
         };
 
         let mut panel = card(t)
-            .child(section_title(t, "Compile 编译导出（预设 + 过滤 + 预览确认，v0.9.0）"))
+            .child(section_title(t, "Compile 编译导出"))
             .child(
                 div()
                     .flex()
@@ -500,7 +541,7 @@ impl NovelStudio {
             )
             .child(
                 div()
-                    .text_size(px(text_size::XS))
+                    .text_size(px(crate::theme::scaled_text(text_size::XS)))
                     .text_color(t.text_muted)
                     .child(
                         ExportTemplate::from_id(&self.export_template)
@@ -508,9 +549,11 @@ impl NovelStudio {
                             .to_string(),
                     ),
             )
-            .child(
+            .child(export_fold)
+            .when(self.section_open("export:advanced"), |d| d.child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .gap(px(space::S2))
                     .child(toggle("cover", "封面页".into(), self.export_cover))
                     .child(toggle("toc", "目录页".into(), self.export_toc))
@@ -523,10 +566,9 @@ impl NovelStudio {
                         "chapter-break",
                         "章前分页".into(),
                         self.export_chapter_break,
-                    )),
-            )
-            .child(scope_row)
-            .child(compile_row)
+                    ))))
+            .when(self.section_open("export:advanced"), |d| d.child(scope_row))
+            .when(self.section_open("export:advanced"), |d| d.child(compile_row))
             .child(
                 div()
                     .flex()
@@ -543,10 +585,10 @@ impl NovelStudio {
             )
             .child(
                 div()
-                    .text_size(px(text_size::XS))
+                    .text_size(px(crate::theme::scaled_text(text_size::XS)))
                     .text_color(t.text_muted)
                     .child(
-                        "DOCX/ODT/PDF/EPUB/RTF/HTML/Fountain 按 Compile 预设排版（PDF/EPUB 嵌入中文字体子集，OFL）；每次编译生成 Exports/manifest.json 并先做安全快照。结构预览为简化预览（有效样式值+章/场景/字数），非像素级页面渲染。点格式后先看预览与编译前检查，确认再导出。",
+                        "点格式后先看预览与编译前检查，确认再导出；编译前自动留安全快照。",
                     ),
             );
 
@@ -564,7 +606,7 @@ impl NovelStudio {
                 .child(section_title(t, "导出预览 Export Preview"))
                 .child(
                     div()
-                        .text_size(px(text_size::SM))
+                        .text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_secondary)
                         .child(format!(
                             "《{}》· {} 章 · {} 场景 · {} 字 · {} 段 · {} 张图片",
@@ -578,7 +620,7 @@ impl NovelStudio {
                 )
                 .child(
                     div()
-                        .text_size(px(text_size::SM))
+                        .text_size(px(crate::theme::scaled_text(text_size::SM)))
                         .text_color(t.text_secondary)
                         .child(format!(
                             "模板 {} · 预计约 {} 页（按模板版心估算，PDF 导出后以实际页数为准）",
@@ -587,17 +629,24 @@ impl NovelStudio {
                 )
                 .child(
                     div()
-                        .text_size(px(text_size::XS))
+                        .text_size(px(crate::theme::scaled_text(text_size::XS)))
                         .text_color(t.text_muted)
                         .child(preview.template_description.clone()),
                 )
                 .child(
                     div()
-                        .text_size(px(text_size::XS))
+                        .text_size(px(crate::theme::scaled_text(text_size::XS)))
                         .text_color(t.text_muted)
                         .child(chapter_lines.join(" · ")),
                 )
-                .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                .children(crate::v2::compile_preview_notes(
+                    format, preview.chapter_count, preview.total_words,
+                    self.export_toc, self.export_header_footer)
+                    .into_iter().map(|note| {
+                        div().text_size(px(crate::theme::scaled_text(text_size::XS)))
+                            .text_color(t.text_muted).child(note)
+                    }))
+                .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                     .child("编译前检查（空场景/未翻译/缺图/坏链接/未保存）与安全快照在确认编译时执行，结果写入状态栏与 Exports/manifest.json。"))
                 .child(
                     div()

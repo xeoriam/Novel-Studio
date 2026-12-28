@@ -69,7 +69,26 @@ impl NovelStudio {
                         this.enter_focus();
                         cx.notify();
                     },
-                )))
+                ))),
+        );
+        // v1.3.0: secondary writing tools folded by default; the
+        // row reappears while any of them is active so an open
+        // panel can always be closed from here.
+        let more_active = self.writing.scriv_open || self.show_versions
+            || self.split_mode || self.show_para || self.show_annotations
+            || self.show_sel_rewrite;
+        if !self.focus_mode {
+            page = page.child(fold_header(t, cx, "manuscript:more-tools",
+                self.section_open("manuscript:more-tools") || more_active,
+                more_active.then(|| "有工具正在使用中".to_string())));
+        }
+        if self.focus_mode || self.section_open("manuscript:more-tools") || more_active {
+            page = page.child(
+            div().flex().flex_wrap().items_center().gap(px(space::S2))
+                .child(btn(t, "nav-back", "← 后退", false)
+                    .on_click(cx.listener(|this, _, window, cx| this.nav_back(window, cx))))
+                .child(btn(t, "nav-forward", "前进 →", false)
+                    .on_click(cx.listener(|this, _, window, cx| this.nav_forward(window, cx))))
                 .child(btn(t, "open-scrivenings", "连续编辑本章", self.writing.scriv_open)
                     .on_click(cx.listener(|this, _, window, cx| {
                         let chapter = this.sel_chapter.clone().unwrap_or_default();
@@ -137,34 +156,29 @@ impl NovelStudio {
                         cx.notify();
                     },
                 ))),
-        );
-        page = page.child(
-            div().flex().items_center().gap(px(space::S3))
-                .child(btn(t, "nav-back", "← 后退", false)
-                    .on_click(cx.listener(|this, _, window, cx| this.nav_back(window, cx))))
-                .child(btn(t, "nav-forward", "前进 →", false)
-                    .on_click(cx.listener(|this, _, window, cx| this.nav_forward(window, cx))))
-                .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
-                    .child(self.breadcrumb_text())));
-        if self.focus_mode {
-            page = page.child(self.focus_settings_bar(t, cx));
+            );
+        }
+        if !self.focus_mode {
+            page = page.child(
+                div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
+                    .child(self.breadcrumb_text()));
         }
         page = page.child(
             div()
                 .flex()
                 .gap(px(space::S4))
-                .text_size(px(text_size::XS))
+                .text_size(px(crate::theme::scaled_text(text_size::XS)))
                 .text_color(t.text_muted)
                 .child(format!("本场景字数：中文 {words_zh} · English {words_en}"))
-                .child("正文防抖自动保存（800ms）+ 原子写盘为本地 Markdown；中/英关联同一场景 ID"),
+                .child(self.save_status.clone()),
         );
-        if self.desk_enabled() {
+        if self.desk_enabled() && !self.focus_mode {
             page = page.child(self.desk_strip(t, cx));
             page = page.child(self.desk_hud(t));
         }
         if self.show_versions {
             let mut panel = card(t).child(section_title(t, "版本历史 Scene Versions（中文正文）"))
-                .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                     .child("保存时自动留快照（30 秒节流）；保留最近 100 版 + 更早每天 1 版稀疏保留。恢复前自动快照当前稿，可撤销。"))
                 .child(btn(t, "prune-versions",
                     if self.prune_armed { "确认清理（见状态栏预览）" } else { "清理旧快照（保留最近 100 + 每日 1 版）" },
@@ -192,7 +206,7 @@ impl NovelStudio {
                     })));
             if let Some(p) = &self.project {
                 if let Ok(u) = p.version_usage() {
-                    panel = panel.child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                    panel = panel.child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                         .child(format!("快照占用：共 {} 条、约 {} 字节（逻辑字节，数据库文件需 VACUUM 才缩小）", u.total_versions, u.total_bytes)));
                 }
             }
@@ -221,7 +235,7 @@ impl NovelStudio {
             if let (Some(p), Some(sid)) = (&self.project, &self.sel_scene) {
                 let versions = p.scene_versions(sid, "zh");
                 if versions.is_empty() {
-                    panel = panel.child(div().text_size(px(text_size::SM)).text_color(t.text_muted)
+                    panel = panel.child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted)
                         .child("暂无版本历史快照：修改正文后保存，或点「保存快照」。"));
                 }
                 for v in versions.into_iter().take(12) {
@@ -232,9 +246,9 @@ impl NovelStudio {
                     let preview: String = v.body.chars().take(60).collect::<String>().replace('\n', " ");
                     panel = panel.child(
                         div().flex().items_center().gap(px(space::S3))
-                            .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                            .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                                 .child(format!("{} · {}", format_time(v.created_at), v.note)))
-                            .child(div().flex_1().text_size(px(text_size::SM)).text_color(t.text_secondary).child(preview))
+                            .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary).child(preview))
                             .child(btn(t, SharedString::from(format!("diff-{vid_diff}")), "差异", self.diff_version.as_deref() == Some(vid_diff.as_str()))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.flush_pending();
@@ -261,11 +275,11 @@ impl NovelStudio {
             if let (Some(p), Some(vid)) = (&self.project, &self.diff_version) {
                 if let Ok(diff) = p.version_diff(vid) {
                     let mut dpanel = div().flex().flex_col().gap(px(2.0))
-                        .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                        .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                             .child("差异（- 快照 / + 当前稿，只读）"));
                     for (tag, line) in diff.into_iter().take(200) {
                         let color = match tag { '-' => t.red, '+' => t.green, _ => t.text_muted };
-                        dpanel = dpanel.child(div().text_size(px(text_size::SM))
+                        dpanel = dpanel.child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
                             .font_family(font::MONO).text_color(color)
                             .child(format!("{tag} {line}")));
                     }
@@ -306,7 +320,7 @@ impl NovelStudio {
                 div().flex().items_center().gap(px(space::S3))
                     .child(field_label(t, "中文正文 Chinese"))
                     .child(div().flex_1())
-                    .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                         .child(format!("{words_zh} 字 · 自动保存"))),
             )
             .child(
@@ -348,7 +362,8 @@ impl NovelStudio {
                                     .child(Textarea::new(&self.body_zh).h_full()),
                             ),
                     ),
-            );
+            )
+            .child(self.smarttype_bar(t, cx));
         if self.writing.scriv_open {
             page = page.child(self.view_scrivenings(t, cx));
             return page;
@@ -393,7 +408,7 @@ impl NovelStudio {
                     div().flex().items_center().gap(px(space::S3))
                         .child(field_label(t, "English Version"))
                         .child(div().flex_1())
-                        .child(div().text_size(px(text_size::XS))
+                        .child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
                             .text_color(t.text_muted)
                             .child(format!("{words_en} words"))),
                 )
@@ -404,7 +419,7 @@ impl NovelStudio {
                         .overflow_hidden()
                         .w_full()
                         .font_family(font::EDITOR)
-                        .text_size(px(text_size::EDITOR))
+                        .text_size(px(crate::theme::scaled_text(text_size::EDITOR)))
                         .when(self.desk_enabled(), |d| {
                             d.bg(rgb(self.paper_bg())).rounded(px(radius::MD))
                                 .border_1().border_color(t.border)
@@ -442,18 +457,68 @@ impl NovelStudio {
         page
     }
 
+    /// v2.0.0 SmartType-style completion bar: when the body
+    /// ends mid-name (character/alias/location), offer the
+    /// suffix; clicking appends only the missing suffix.
+    /// Nothing is rewritten, and no bar shows otherwise.
+    pub(crate) fn smarttype_bar(&self, t: &Tokens, cx: &mut Context<Self>) -> Div {
+        let Some(p) = &self.project else { return div() };
+        let body = self.body_zh.read(cx).value().to_string();
+        let Some(fragment) = crate::v2::trailing_fragment(&body) else {
+            return div();
+        };
+        let characters: Vec<(String, Vec<String>)> = p.characters().into_iter()
+            .map(|c| {
+                let aliases = c.aliases.split(['、', ',', '，', ';', '；'])
+                    .map(|a| a.trim().to_string())
+                    .filter(|a| !a.is_empty()).collect();
+                (c.name, aliases)
+            }).collect();
+        let mut locations: Vec<String> = p.world_entries().into_iter()
+            .map(|e| e.title).collect();
+        for ch in p.chapters() {
+            for sc in p.scenes(&ch.id) {
+                if !sc.location.trim().is_empty()
+                    && !locations.contains(&sc.location) {
+                    locations.push(sc.location);
+                }
+            }
+        }
+        let completions = crate::v2::smart_completions(&fragment, &characters, &locations);
+        if completions.is_empty() {
+            return div();
+        }
+        let mut bar = div().flex().items_center().gap(px(space::S2))
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
+                .text_color(t.text_muted).child("补全："));
+        for c in completions {
+            let suffix = c.suffix.clone();
+            bar = bar.child(
+                btn(t, SharedString::from(format!("smart-{}", c.full)),
+                    format!("{} {}", c.kind, c.full), false)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    let cur = this.body_zh.read(cx).value().to_string();
+                    let next = format!("{cur}{suffix}");
+                    this.body_zh.update(cx, |s, cx| s.set_value(next, window, cx));
+                    cx.notify();
+                })),
+            );
+        }
+        bar
+    }
+
     /// Per-paragraph alignment panel (v0.5.0).
     pub(crate) fn para_panel(&self, t: &Tokens, cx: &mut Context<Self>) -> Div {
         let mut panel = card(t)
             .child(section_title(t, "逐段翻译对齐 Paragraph Alignment（中英按段对应）"))
-            .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
+            .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
                 .child("状态：已译 / 未译 / 待复核（中文段在确认后被改动）/ 英文多段。AI 译文走 Diff Review，确认才写入英文版。"));
         let (Some(p), Some(sid)) = (&self.project, &self.sel_scene) else {
             return panel;
         };
         let pairs = p.paragraph_alignment(sid);
         if pairs.is_empty() {
-            return panel.child(div().text_size(px(text_size::SM)).text_color(t.text_muted)
+            return panel.child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted)
                 .child("当前场景为空。"));
         }
         for pair in &pairs {
@@ -468,11 +533,11 @@ impl NovelStudio {
             panel = panel.child(
                 div().flex().gap(px(space::S3)).items_start()
                     .py(px(space::S2)).border_b_1().border_color(t.border)
-                    .child(div().w(px(64.0)).text_size(px(text_size::SM)).text_color(color)
+                    .child(div().w(px(64.0)).text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(color)
                         .child(format!("第{}段 {label}", idx + 1)))
-                    .child(div().flex_1().text_size(px(text_size::SM)).text_color(t.text_primary)
+                    .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_primary)
                         .child(if pair.zh.is_empty() { "（中文缺段）".into() } else { pair.zh.clone() }))
-                    .child(div().flex_1().text_size(px(text_size::SM)).text_color(t.text_secondary)
+                    .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                         .child(if pair.en.is_empty() { "（英文缺段）".into() } else { pair.en.clone() }))
                     .child(div().flex().flex_col().gap(px(space::S1))
                         .child(btn(t, SharedString::from(format!("para-ai-{idx}")),
@@ -500,10 +565,10 @@ impl NovelStudio {
                 card(t).border_color(t.blue)
                     .child(section_title(t, &format!("Diff Review：第{}段译文建议", idx + 1)))
                     .child(field_label(t, "原英文段"))
-                    .child(div().text_size(px(text_size::SM)).text_color(t.text_secondary)
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_secondary)
                         .child(if original.is_empty() { "（无）".into() } else { original.clone() }))
                     .child(field_label(t, "AI 建议译文"))
-                    .child(div().text_size(px(text_size::SM)).text_color(t.text_primary)
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_primary)
                         .child(suggestion.clone()))
                     .child(div().flex().gap(px(space::S2))
                         .child(btn(t, "para-accept", "接受（写入英文版此段）", true)
@@ -578,14 +643,14 @@ impl NovelStudio {
         if let (Some(p), Some(sid)) = (&self.project, &self.sel_scene) {
             let anns = p.annotations(sid);
             if anns.is_empty() {
-                panel = panel.child(div().text_size(px(text_size::SM)).text_color(t.text_muted)
+                panel = panel.child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted)
                     .child("暂无批注。"));
             }
             for a in anns {
                 let (aid, start, end, stale) = (a.id.clone(), a.start, a.end, a.stale);
                 panel = panel.child(
                     div().flex().items_center().gap(px(space::S2))
-                        .child(div().flex_1().text_size(px(text_size::SM))
+                        .child(div().flex_1().text_size(px(crate::theme::scaled_text(text_size::SM)))
                             .text_color(if stale { t.amber } else { t.text_secondary })
                             .child(format!("「{}」{} {}",
                                 a.quote,
@@ -646,7 +711,7 @@ impl NovelStudio {
             .child(section_title(t, "AI 选区精细改写 Selection Rewrite（Diff Review）"))
             .child(
                 div()
-                    .text_size(px(text_size::SM))
+                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_muted)
                     .child(format!(
                         "在中文正文中选中一段文字 → 输入改写要求 → 生成建议与原因 → 确认后只替换选区。采纳前校验选区原文（哈希/内容比对），正文已变则拒绝防错位。当前模式：{}",
@@ -655,7 +720,7 @@ impl NovelStudio {
             )
             .child(
                 div()
-                    .text_size(px(text_size::SM))
+                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(if selection_text.is_empty() { t.amber } else { t.text_primary })
                     .child(if selection_text.is_empty() {
                         "当前选区：无（请先在正文中选中文字）".to_string()
@@ -671,7 +736,7 @@ impl NovelStudio {
             .child(Input::new(&self.sel_instruction))
             .child(
                 div()
-                    .text_size(px(text_size::XS))
+                    .text_size(px(crate::theme::scaled_text(text_size::XS)))
                     .text_color(if budget.over_limit() { t.red } else { t.text_muted })
                     .child(budget.describe()),
             )
@@ -710,7 +775,7 @@ impl NovelStudio {
                     .bg(t.bg_app)
                     .border_1()
                     .border_color(t.blue)
-                    .text_size(px(text_size::BASE))
+                    .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                     .text_color(t.text_primary)
                     .child(if self.ai_stream_text.is_empty() {
                         "等待模型输出…".to_string()
@@ -724,7 +789,7 @@ impl NovelStudio {
                 card(t)
                     .border_color(t.blue)
                     .child(section_title(t, "Diff Review：选区改写"))
-                    .child(div().text_size(px(text_size::SM)).text_color(t.text_muted)
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted)
                         .child(format!("改写要求：{}", sug.instruction)))
                     .child(field_label(t, "原文选区 Original"))
                     .child(
@@ -732,7 +797,7 @@ impl NovelStudio {
                             .p(px(space::S3))
                             .rounded(px(radius::MD))
                             .bg(t.bg_app)
-                            .text_size(px(text_size::BASE))
+                            .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                             .text_color(t.text_secondary)
                             .child(sug.sel.original.clone()),
                     )
@@ -744,13 +809,13 @@ impl NovelStudio {
                             .bg(t.bg_app)
                             .border_1()
                             .border_color(t.blue)
-                            .text_size(px(text_size::BASE))
+                            .text_size(px(crate::theme::scaled_text(text_size::BASE)))
                             .text_color(t.text_primary)
                             .child(sug.suggestion.clone()),
                     )
                     .child(
                         div()
-                            .text_size(px(text_size::SM))
+                            .text_size(px(crate::theme::scaled_text(text_size::SM)))
                             .text_color(t.text_secondary)
                             .child(format!("原因：{}", sug.reason)),
                     )

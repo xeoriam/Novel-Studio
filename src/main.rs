@@ -1,4 +1,4 @@
-//! Novel Studio v1.2.0 — Local-first novel creation workspace.
+//! Novel Studio v2.1.0 — Local-first novel creation workspace.
 //! Rust + GPUI native desktop app (Linux / Wayland / Niri first). No WebView.
 //!
 //! Module map: `ui` (GPUI pages/components), `store` (local-first
@@ -14,6 +14,7 @@ mod export;
 mod graph;
 mod nocturne;
 mod paging;
+mod presentation;
 #[cfg(test)]
 mod fault_tests;
 #[cfg(test)]
@@ -22,6 +23,8 @@ mod store;
 mod theme;
 mod tools;
 mod ui;
+mod update;
+mod v2;
 
 use gpui::prelude::*;
 use gpui::*;
@@ -40,12 +43,12 @@ fn main() {
         Some("--doctor") => std::process::exit(doctor::run_doctor()),
         Some("--contrast-audit") => std::process::exit(doctor::run_contrast_audit()),
         Some("--check-update") => {
-            // Manual only: user supplies a manifest file they
-            // fetched; the app itself never networks in background.
+            // Manual file check; v2.1.0 also checks on startup
+            // in background when enabled (silent on failure).
             match args.get(1) {
                 Some(path) => std::process::exit(doctor::run_check_update(path)),
                 None => {
-                    eprintln!("用法: novel-studio --check-update <更新清单.json>（手动检查，不后台联网）");
+                    eprintln!("用法: novel-studio --check-update <更新清单.json>（手动检查本地清单）");
                     std::process::exit(2);
                 }
             }

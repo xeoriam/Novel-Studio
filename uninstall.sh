@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Novel Studio v1.2.0 — uninstaller. Removes only what install.sh
+# Novel Studio v2.1.0 — uninstaller. Removes only what install.sh
 # placed under the prefix (default ~/.local; --prefix DIR to match
 # a custom install). NEVER deletes user data ~/NovelStudio.
 set -euo pipefail

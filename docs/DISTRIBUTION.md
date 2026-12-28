@@ -20,11 +20,17 @@
   并给指引，不假装可用。需要完整本机集成时请用 tar.gz/AppImage。
 - **tar.gz / --prefix**：无沙箱，集成最完整，推荐主力形态。
 
-## 手动更新（不后台联网）
+## 自动更新提醒（v2.1.0，只提醒不自动安装）
 
-- 应用**不会**在后台联网检查或自动安装。检查入口：Professional「更新分发」
-  页选择你从发布页下载的更新清单 JSON，或
-  `novel-studio --check-update <清单.json>`。
+- 每次打开时后台查一次版本（默认开，Professional「更新分发」
+  可关）：有新版 toast + 状态栏「打开下载页」；没网/超时/
+  私有仓库 404 一律静默。只发一个版本 GET，不带项目数据；
+  不自动下载安装，下载后核对 SHA256 再覆盖安装。
+  默认源为 GitHub Releases API，私有仓库期间未认证 404、
+  提醒不触发（预期行为）；发布流程与 version.json 模板
+  见 docs/UPDATE.md。
+- 手动入口保留：Professional 页「立即联网检查」、本地清单
+  JSON，或 `novel-studio --check-update <清单.json>`。
 - 清单格式：`{"version":"1.0.1","url":"…","sha256":"…","notes":"…"}`。
   检查结果给出变更说明、下载地址与应核对的 SHA256
   （`store::sha256_hex`/`verify_file_sha256`，纯 Rust 实现，测试向量覆盖）。
@@ -70,3 +76,14 @@ Linux/Wayland（Niri）为首要平台。Windows/macOS **未真机验证**，已
 
 `LICENSE-NOTICE.md` + `SBOM.md`（scripts/sbom.sh 从 Cargo.lock 生成，
 含全部传递依赖与许可证）随预编译包分发；Lucide 图标 ISC 许可随图标目录。
+
+## v2.0.0 分发尝试记录（2026-12-29）
+
+Linux 优先。`scripts/build-appimage.sh` 与
+`packaging/org.novelstudio.NovelStudio.yml`（Flatpak 清单）
+保留并随源码包分发。本构建环境无 `appimagetool`、
+`flatpak-builder`、`flatpak`（`which` 无结果），因此未生成
+.AppImage / Flatpak 产出文件，不假造；AppDir 组装路径由
+脚本 `--appdir-only` 覆盖（本轮实测结果见 REGRESSION.md
+v2.0.0 节）。正式分发仍为 linux-x86_64 tar.gz + install.sh。
+签名：无代码签名，SHA256 随交付记录。

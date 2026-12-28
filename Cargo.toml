@@ -1,6 +1,6 @@
 [package]
 name = "novel-studio"
-version = "1.2.0"
+version = "2.1.0"
 edition = "2024"
 description = "Novel Studio — Local-first AI Novel Creation Workspace (Rust + GPUI native)"
 license = "MIT OR Apache-2.0"
@@ -37,6 +37,20 @@ argon2 = "0.5"
 # dependency graph transitively; direct dep pins the same version).
 regex = "1.13"
 chacha20poly1305 = "0.10"
+
+# v2.0.0 stage 4: image re-encode (compress mode) + SVG->PNG
+# rasterisation for graph/The Press export. Both crates were
+# already in the dependency tree transitively (gpui); pinning
+# them directly adds no new transitive crates. MIT/Apache-2.0.
+# image: png/gif only (jpeg encode crate is not vendored;
+# compress re-encodes to PNG and keeps the smaller result).
+image = { version = "0.25", default-features = false, features = ["png", "gif"] }
+resvg = { version = "0.49", default-features = false }
+# v2.0.0 remote AI TLS: rustls (MIT/Apache-2.0) + webpki-roots
+# (MPL-2.0 root store data). Default still OFF; https is never
+# downgraded to plaintext.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "0.26"
 
 [profile.dev]
 debug = 1

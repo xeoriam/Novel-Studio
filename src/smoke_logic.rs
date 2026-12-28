@@ -19,7 +19,7 @@ mod tests {
         list_projects,
     };
     use crate::store::parse_tab_key;
-    use crate::ui::{Module, TabKind, ThemePref};
+    use crate::ui::{Module, TabKind};
     use std::path::PathBuf;
 
     fn temp_root(tag: &str) -> PathBuf {
@@ -259,9 +259,13 @@ mod tests {
 
     #[test]
     fn smoke_theme_pref_toggle_cycle() {
-        assert_eq!(ThemePref::Auto.next(), ThemePref::Dark);
-        assert_eq!(ThemePref::Dark.next(), ThemePref::Light);
-        assert_eq!(ThemePref::Light.next(), ThemePref::Auto);
+        // v2.0.0 appearance cycle replaces the modern theme cycle
+        assert_eq!(crate::v2::Appearance::DayStudy.next(),
+                   crate::v2::Appearance::NightStudy);
+        assert_eq!(crate::v2::Appearance::NightStudy.next(),
+                   crate::v2::Appearance::HighContrast);
+        assert_eq!(crate::v2::Appearance::HighContrast.next(),
+                   crate::v2::Appearance::DayStudy);
     }
 
     #[test]

@@ -12,8 +12,8 @@ Dashboard 与 Settings 共用同一个导出面板：选模板 → 按需开关�
 
 三个格式（DOCX/ODT/PDF）共用同一套模板几何与字号/行距/缩进定义（`src/export/model.rs`），尽量一致。已知差异：
 
-- **页眉**：PDF 页眉左书名、右章名（目录页右为「目录」），页脚居中页码，封面页无页眉页脚。DOCX/ODT 页眉只有书名（居中），页脚为页码域（DOCX `PAGE` 域 / ODT `text:page-number`）；逐章页眉需要每章一个 section/master page，未做。
-- **目录页码**：PDF 目录带真实页码（两遍排版算出章节起始页）与点线引导；DOCX/ODT 目录为静态条目、无页码（分页由阅读器决定，可在 Word/LibreOffice 里插入自动目录替换）。DOCX/ODT 目录条目用专用样式（TOC1/TocEntry），反向导入时会被跳过，不会变成正文章节。
+- **页眉**：PDF 页眉左书名、右章名（目录页右为「目录」），页脚居中页码，封面页无页眉页脚。DOCX 页眉书名+`STYLEREF "heading 1"` 逐章域，ODT 页眉书名+`text:chapter` 域（v2.0.0）；页脚为页码域（DOCX `PAGE` 域 / ODT `text:page-number`）。域在 Word/LibreOffice 打开/更新域后显示，静态文本兜底可读。
+- **目录页码**：PDF 目录带真实页码（两遍排版算出章节起始页）与点线引导；DOCX 目录条目带 tab+`PAGEREF` 页码域（章标题带书签），ODT 为真实 index 目录结构（entry 模板含页码），更新域/索引后显示页码，静态条目兜底可读（v2.0.0）。DOCX/ODT 目录条目用专用样式（TOC1/TocEntry），反向导入时会被跳过，不会变成正文章节。
 - **图片**：正文用 Markdown 图片语法 `![说明](Assets/图.png)`（路径相对项目目录或 `Assets/`，远程 URL 不抓取）；封面图放 `Assets/cover.png|jpg|jpeg|gif`。DOCX/ODT 原生嵌入 PNG/JPEG/GIF 并带说明文字；PDF 嵌入 JPEG（原样 DCTDecode）与 PNG（解码为 RGB，支持 8-bit 灰度/RGB/调色板/带透明，透明合成到白底；不支持隔行扫描与 16-bit），GIF 在 PDF 中跳过（DOCX/ODT 正常）。找不到的图片引用保留原文，不静默删除。
 - **字体**：DOCX/ODT 只声明字体名（Noto Serif SC / Georgia），由阅读器匹配；PDF 真嵌入（见下）。
 
@@ -95,3 +95,15 @@ Studio 批注）/样式映射/目录跳过；导入前预览（章/场景/字数
 RTF 图片占位文本；Fountain 往返损失见 MARKDOWN-EXT.md；脚注编辑 UI 在
 v0.9.0 下半；编译在 UI 线程同步执行（取消令牌+分块进度在逻辑层，50 万字
 取消有测试，GUI 后台化待后续）。
+
+## v2.0.0 增补
+
+- **图片模式**：导出面板可循环 原图嵌入 → 压缩重编码 → 不嵌入。
+  压缩重编码把封面/正文图片限长边 1600 并重编码为 PNG，
+  只在更小时采用，否则保留原图；失败保留原图并在结果里说明。
+- **PNG 导出**：关系图与 The Press Folio 新增 PNG（resvg 2x
+  光栅，白底）；SVG 文字用系统字体，缺 CJK 字体可能缺字。
+- **Compile 预览标注**：预览区明示结构示意非像素级、预计
+  页数为估算、DOCX/ODT 域更新说明。
+- **远程 TLS**：远程 AI 端点 https 经 rustls + webpki 根证书
+  校验，默认仍关，永不降级明文（见 README）。

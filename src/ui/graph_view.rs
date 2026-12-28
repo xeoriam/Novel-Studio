@@ -35,6 +35,9 @@ pub(crate) struct GraphViewState {
     /// Node whose click must be swallowed because it just ended a
     /// drag (dragging must not also open the detail page).
     pub(crate) suppress_click: Option<String>,
+    /// v2.0.0: last prepared world positions by node id, so
+    /// keyboard nudging starts from where the node actually is.
+    pub(crate) last_world: std::cell::RefCell<HashMap<String, (f32, f32)>>,
 }
 
 impl GraphViewState {
@@ -51,6 +54,7 @@ impl GraphViewState {
             selected: None,
             drag: None,
             suppress_click: None,
+            last_world: std::cell::RefCell::new(HashMap::new()),
         }
     }
     pub(crate) fn toggle_collapsed(&mut self, group: &str) {
@@ -140,6 +144,8 @@ impl NovelStudio {
         // v1.2.0: manual (dragged) positions win over auto layout.
         let ids: Vec<String> = disp.iter().map(|n| n.id.clone()).collect();
         state.overrides.apply(&ids, &mut world_pos);
+        *state.last_world.borrow_mut() = ids.iter().cloned()
+            .zip(world_pos.iter().copied()).collect();
         // Untouched viewport = fit whole graph with margin (no
         // clipped edge nodes); any pan/zoom materialises it first.
         let viewport = if state.viewport == Viewport::default() {
@@ -200,7 +206,7 @@ impl NovelStudio {
                 div().flex().items_center().gap(px(space::S2)).flex_wrap()
                     .child(div().w(px(200.0)).child(Input::new(search_input)))
                     .when_some(hit_count, |d, n| {
-                        d.child(div().text_size(px(text_size::XS))
+                        d.child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
                             .text_color(t.accent).child(format!("命中 {n} 个节点")))
                     })
                     .child(btn(t, SharedString::from(format!("{which}-zoom-out")), "－", false)
@@ -209,7 +215,7 @@ impl NovelStudio {
                             this.graph_state_mut(&w1).viewport.zoom_out();
                             cx.notify();
                         })))
-                    .child(div().text_size(px(text_size::SM)).text_color(t.text_muted)
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted)
                         .child(format!("{}%", (effective_zoom * 100.0).round() as i32)))
                     .child(btn(t, SharedString::from(format!("{which}-zoom-in")), "＋", false)
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -262,8 +268,33 @@ impl NovelStudio {
                                 cx.notify();
                             }
                         })))
-                    .child(div().text_size(px(text_size::XS)).text_color(t.text_muted)
-                        .child("拖节点移动 · 拖空白平移 · 滚轮缩放（50%–200%）")),
+                    .child(btn(t, SharedString::from(format!("{which}-fold-large")),
+                               "大图折叠", false)
+                        .on_click(cx.listener({
+                            let w = which.to_string();
+                            let groups = group_keys.to_vec();
+                            move |this, _, _, cx| {
+                                let total: usize = groups.iter().map(|(_, n)| *n).sum();
+                                let fold = crate::v2::large_graph_fold_groups(total, &groups);
+                                if fold.is_empty() {
+                                    this.status_msg = format!(
+                                        "节点 {total} 个，未超过 {}，无需折叠",
+                                        crate::v2::LARGE_GRAPH_THRESHOLD);
+                                } else {
+                                    let st = this.graph_state_mut(&w);
+                                    for g in &fold {
+                                        if !st.collapsed.contains(g) {
+                                            st.collapsed.push(g.clone());
+                                        }
+                                    }
+                                    this.status_msg = format!(
+                                        "已折叠 {} 个大组（点聚合节点可展开）", fold.len());
+                                }
+                                cx.notify();
+                            }
+                        })))
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::XS))).text_color(t.text_muted)
+                        .child("拖节点移动 · 拖空白平移 · 滚轮缩放 · Tab 选节点 · Alt+方向键微移 · 双击打开")),
             );
         // filter chips
         if !filter_keys.is_empty() {
@@ -293,7 +324,7 @@ impl NovelStudio {
                     })));
             }
             if filter_keys.len() > 20 {
-                chips = chips.child(div().text_size(px(text_size::XS))
+                chips = chips.child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
                     .text_color(t.text_muted)
                     .child(format!("等 {} 类（用搜索定位）", filter_keys.len())));
             }
@@ -451,6 +482,43 @@ impl NovelStudio {
             self.status_msg = "节点位置已保存（撤销移动可恢复）".into();
         }
         moved
+    }
+
+    /// v2.0.0 graph keyboard: Tab/Shift+Tab cycles selection,
+    /// Alt+arrows nudges the selected node (Shift = coarse).
+    /// Returns true when handled. Alt avoids IME candidate keys
+    /// and plain arrows keep moving the text cursor elsewhere.
+    pub(crate) fn graph_keyboard(
+        &mut self,
+        which: &str,
+        ids: &[String],
+        key: &str,
+        shift: bool,
+        alt: bool,
+    ) -> bool {
+        if key == "tab" && !alt {
+            let cur = self.graph_state(which).selected.clone();
+            let next = crate::v2::cycle_selection(ids, cur.as_deref(), !shift);
+            self.graph_state_mut(which).selected = next;
+            return true;
+        }
+        if alt {
+            if let Some((dx, dy)) = crate::v2::nudge_vector(key, shift) {
+                let st = self.graph_state_mut(which);
+                if let Some(sel) = st.selected.clone() {
+                    let base = st.overrides.map.get(&sel).copied()
+                        .or_else(|| st.last_world.borrow().get(&sel).copied())
+                        .unwrap_or((0.0, 0.0));
+                    let before = st.overrides.map.get(&sel).copied();
+                    st.overrides.set_live(&sel, (base.0 + dx, base.1 + dy));
+                    st.overrides.commit(&sel, before);
+                    self.persist_layout();
+                    self.status_msg = "节点已微移（撤销移动可恢复）".into();
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     /// True (once) if this node's click is the tail of a drag.

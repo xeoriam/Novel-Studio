@@ -1,9 +1,9 @@
-# Novel Studio v1.0.0 第三方依赖清单（SBOM）
+# Novel Studio v2.0.0 第三方依赖清单（SBOM）
 
 由 scripts/sbom.sh 从 Cargo.lock 生成。Novel Studio 本体 MIT OR Apache-2.0；
 Lucide 图标 ISC（assets/icons/LICENSE-lucide.txt）；导出嵌入字体子集遵循原字体 OFL。
 
-共 734 个包（含传递依赖）。
+共 742 个包（含传递依赖）。
 
 | 包 | 版本 | 许可证 |
 |---|---|---|
@@ -353,7 +353,7 @@ Lucide 图标 ISC（assets/icons/LICENSE-lucide.txt）；导出嵌入字体子�
 | notify | 9.0.1 | CC0-1.0 |
 | notify-rust | 4.19.1 | MIT OR Apache-2.0 |
 | notify-types | 2.3.1 | MIT OR Apache-2.0 |
-| novel-studio | 0.9.2 | 见上游仓库 |
+| novel-studio | 1.3.0 | 见上游仓库 |
 | ntapi | 0.4.3 | Apache-2.0 OR MIT |
 | num | 0.4.3 | MIT OR Apache-2.0 |
 | num-bigint | 0.4.8 | MIT OR Apache-2.0 |
@@ -476,6 +476,7 @@ Lucide 图标 ISC（assets/icons/LICENSE-lucide.txt）；导出嵌入字体子�
 | renderdoc-sys | 1.1.0 | MIT OR Apache-2.0 |
 | resvg | 0.49.0 | Apache-2.0 OR MIT |
 | rgb | 0.8.53 | MIT |
+| ring | 0.17.14 | Apache-2.0 AND ISC |
 | ropey | 2.0.0-beta.1 | MIT OR Apache-2.0 |
 | roxmltree | 0.21.3 | MIT OR Apache-2.0 |
 | rusqlite | 0.37.0 | MIT |
@@ -487,6 +488,9 @@ Lucide 图标 ISC（assets/icons/LICENSE-lucide.txt）；导出嵌入字体子�
 | rustc-hash | 2.1.5 | Apache-2.0 OR MIT |
 | rustc_version | 0.4.1 | MIT OR Apache-2.0 |
 | rustix | 1.1.7 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
+| rustls | 0.23.49 | Apache-2.0 OR ISC OR MIT |
+| rustls-pki-types | 1.16.0 | MIT OR Apache-2.0 |
+| rustls-webpki | 0.103.17 | ISC |
 | rustversion | 1.0.23 | MIT OR Apache-2.0 |
 | ryu | 1.0.23 | Apache-2.0 OR BSL-1.0 |
 | same-file | 1.0.6 | Unlicense/MIT |
@@ -593,6 +597,7 @@ Lucide 图标 ISC（assets/icons/LICENSE-lucide.txt）；导出嵌入字体子�
 | unicode-vo | 0.1.0 | MIT/Apache-2.0 |
 | unicode-width | 0.2.3 | MIT OR Apache-2.0 |
 | universal-hash | 0.5.1 | MIT OR Apache-2.0 |
+| untrusted | 0.9.0 | ISC |
 | url | 2.5.9 | MIT OR Apache-2.0 |
 | usvg | 0.49.0 | Apache-2.0 OR MIT |
 | utf-8 | 0.7.6 | MIT OR Apache-2.0 |
@@ -624,6 +629,8 @@ Lucide 图标 ISC（assets/icons/LICENSE-lucide.txt）；导出嵌入字体子�
 | wayland-sys | 0.31.11 | MIT |
 | web-sys | 0.3.107 | MIT OR Apache-2.0 |
 | web-time | 1.1.0 | MIT OR Apache-2.0 |
+| webpki-roots | 0.26.11 | CDLA-Permissive-2.0 |
+| webpki-roots | 1.0.12 | CDLA-Permissive-2.0 |
 | weezl | 0.1.12 | MIT OR Apache-2.0 |
 | wgpu | 31.0.1 | MIT OR Apache-2.0 |
 | wgpu-core | 31.0.1 | MIT OR Apache-2.0 |
@@ -668,6 +675,7 @@ Lucide 图标 ISC（assets/icons/LICENSE-lucide.txt）；导出嵌入字体子�
 | windows-strings | 0.4.2 | MIT OR Apache-2.0 |
 | windows-strings | 0.5.1 | MIT OR Apache-2.0 |
 | windows-sys | 0.101.0 | MIT OR Apache-2.0 |
+| windows-sys | 0.52.0 | MIT OR Apache-2.0 |
 | windows-sys | 0.61.2 | MIT OR Apache-2.0 |
 | windows-targets | 0.52.6 | MIT OR Apache-2.0 |
 | windows-threading | 0.1.0 | MIT OR Apache-2.0 |
