@@ -11,6 +11,23 @@
    无头环境测不了，**任何自动化绿灯都不等于这一层通过**（v0.5.0 教训：
    Xvfb 冒烟只验了进程不崩，没验窗口显示，Wayland 特性缺失漏到了用户真机）。
 
+## v2.2.0 素材积累画布 + 路径回顾
+
+- 素材画布（Knowledge 折叠区 knowledge:material-canvas）：
+  Research 卡片化、拖卡/平移/缩放、位置 layout.json
+  `research:<项目目录>` 键（零 schema 变更）；标签数据库
+  筛选、类型筛选、搜索；高亮成卡带出处；双向链接增删与
+  跳转。路径回顾（Dashboard dashboard:journey，只读）：
+  四泳道时间带，点击场景/快照跳转。
+- 单测新增 6 项（canvas 逻辑 5 + store 高亮/链接/历程 1）。
+- 本轮实测（2026-12-29）：cargo test 257 passed / 8 ignored
+  （基线 251，新增 6）；release --version 2.2.0；ci-checks
+  30/30（含 Wayland 特性证据）；smoke 19/19；bench 四档
+  预算内；--contrast-audit 288 对全过；--doctor 无严重问题；
+  临时 HOME 安装实测见交付记录。
+  待真机：拖拽手感、位置重启恢复、筛选与跳转、只读实例
+  拖卡只写 layout、fcitx5 在搜索/高亮输入框。
+
 ## v2.1.0 自动更新提醒
 
 - 打开时后台 GET 版本信息（src/update.rs）：默认源 GitHub

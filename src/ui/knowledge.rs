@@ -331,6 +331,11 @@ impl NovelStudio {
                 }
             }
             page = page.child(centre);
+            page = page.child(fold_header(t, cx, "knowledge:material-canvas",
+                self.section_open("knowledge:material-canvas"), None));
+            if self.section_open("knowledge:material-canvas") {
+                page = page.child(self.material_canvas_panel(t, cx));
+            }
             page = page.child(fold_header(t, cx, "knowledge:research",
                 self.section_open("knowledge:research"), None));
             if self.section_open("knowledge:research") {

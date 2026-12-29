@@ -301,6 +301,11 @@ impl NovelStudio {
         if self.section_open("dashboard:templates") || self.writing.show_templates {
             page = page.child(self.templates_panel(t, cx));
         }
+        page = page.child(fold_header(t, cx, "dashboard:journey",
+            self.section_open("dashboard:journey"), None));
+        if self.section_open("dashboard:journey") {
+            page = page.child(self.journey_panel(t, cx));
+        }
         page = page.child(fold_header(t, cx, "dashboard:reports",
             self.section_open("dashboard:reports"), None));
         if self.section_open("dashboard:reports") || self.writing.show_reports {

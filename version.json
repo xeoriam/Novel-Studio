@@ -1,6 +1,6 @@
 {
-  "notes": "自动更新提醒：每次打开时后台检查，有新版提醒并给出打开下载页入口；只提醒，不自动下载安装。",
-  "sha256": "4872ed5672a509b1e828f9a66312a34b1070a667b7839cd4e75a21d139aaeeb5",
+  "notes": "素材积累画布 + 路径回顾；自动更新提醒只提醒不自动安装。",
+  "sha256": "100c3865a3a08860fcff64298c16eaf155b6fed7cef4e067232b9437354f4a42",
   "url": "https://github.com/xeoriam/Novel-Studio/releases",
-  "version": "2.1.0"
+  "version": "2.2.0"
 }

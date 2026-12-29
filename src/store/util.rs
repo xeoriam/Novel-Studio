@@ -355,6 +355,25 @@ pub fn format_time(secs: i64) -> String {
     format!("{y:04}-{mo:02}-{d:02} {h:02}:{m:02}")
 }
 
+/// Inverse of `format_time` date part: "YYYY-MM-DD" -> unix secs
+/// at UTC+8 midnight. None on malformed input.
+pub fn parse_date_start(date: &str) -> Option<i64> {
+    let mut it = date.split('-');
+    let y: i64 = it.next()?.parse().ok()?;
+    let mo: i64 = it.next()?.parse().ok()?;
+    let d: i64 = it.next()?.parse().ok()?;
+    if !(1..=12).contains(&mo) || !(1..=31).contains(&d) { return None; }
+    // days from civil (Howard Hinnant's algorithm)
+    let y_adj = if mo <= 2 { y - 1 } else { y };
+    let era = y_adj.div_euclid(400);
+    let yoe = y_adj - era * 400;
+    let mp = if mo > 2 { mo - 3 } else { mo + 9 };
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468;
+    Some(days * 86400 - 8 * 3600)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

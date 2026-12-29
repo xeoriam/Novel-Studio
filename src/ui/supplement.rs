@@ -23,6 +23,18 @@ pub(crate) struct SupplementUi {
     pub(crate) res_tags: Entity<InputState>,
     pub(crate) res_summary: Entity<InputState>,
     pub(crate) res_path: Entity<InputState>,
+    // v2.2.0 material canvas + journey review
+    pub(crate) mat_viewport: crate::v2::CanvasViewport,
+    pub(crate) mat_pan_last: Option<(f32, f32)>,
+    pub(crate) mat_drag: Option<(String, f32, f32, f32, f32)>,
+    pub(crate) mat_positions: std::collections::HashMap<String, [f32; 2]>,
+    pub(crate) mat_project_key: String,
+    pub(crate) mat_tag: Option<String>,
+    pub(crate) mat_kind: Option<String>,
+    pub(crate) mat_query: Entity<InputState>,
+    pub(crate) highlight_text: Entity<InputState>,
+    pub(crate) journey_viewport: crate::v2::CanvasViewport,
+    pub(crate) journey_pan_last: Option<(f32, f32)>,
     pub(crate) scrap_title: Entity<InputState>,
     pub(crate) scrap_body: Entity<InputState>,
     // Beats
@@ -96,6 +108,17 @@ impl SupplementUi {
             res_tags: make_input(window, cx, "标签（逗号分隔）"),
             res_summary: make_input(window, cx, "摘要"),
             res_path: make_input(window, cx, "导入文件路径（.md/.png/.jpg/.pdf…）"),
+            mat_viewport: crate::v2::CanvasViewport::default(),
+            mat_pan_last: None,
+            mat_drag: None,
+            mat_positions: Default::default(),
+            mat_project_key: String::new(),
+            mat_tag: None,
+            mat_kind: None,
+            mat_query: make_input(window, cx, "搜索素材卡（标题/摘要/标签）"),
+            highlight_text: make_input(window, cx, "高亮文本（选中素材后粘贴/输入，成卡带出处）"),
+            journey_viewport: crate::v2::CanvasViewport::default(),
+            journey_pan_last: None,
             scrap_title: make_input(window, cx, "Scrapbook 标题（跨项目）"),
             scrap_body: make_input(window, cx, "Scrapbook 片段/模板正文"),
             beat_sel: None,
@@ -628,6 +651,392 @@ impl NovelStudio {
 }
 
 impl NovelStudio {
+    pub(crate) fn jump_to_scene(&mut self, scene_id: &str,
+                                window: &mut Window, cx: &mut Context<Self>) {
+        let found = self.project.as_ref().and_then(|p| {
+            p.all_scenes().into_iter().find(|sc| sc.id == scene_id)
+                .map(|sc| (sc.chapter_id, sc.id, sc.title))
+        });
+        if let Some((chapter_id, id, title)) = found {
+            self.module = Module::Manuscript;
+            self.open_scene(chapter_id, id, title, window, cx);
+        }
+    }
+
+    // ---------- v2.2.0 material canvas (Knowledge) ----------
+    pub(crate) fn material_canvas_panel(&self, t: &Tokens, cx: &mut Context<Self>) -> Div {
+        let mut panel = card(t).child(section_title(t,
+            "素材积累画布（卡片 · 标签数据库 · 高亮成卡 · 双向链接）"));
+        let Some(p) = &self.project else {
+            return panel.child(sup_muted(t, "先打开一个项目".into()));
+        };
+        let cards = p.material_cards();
+        if cards.is_empty() {
+            return panel.child(sup_muted(t,
+                "还没有素材卡：在下方 Research 区新建笔记、导入图片/PDF 或剪藏网页，就会成为画布上的卡片。".into()))
+                .child(self.sup_msg(t));
+        }
+        // Tag database + kind filter + search.
+        let mut tag_row = div().flex().gap(px(space::S2)).flex_wrap()
+            .child(sup_muted(t, "标签数据库：".into()))
+            .child(btn(t, "mat-tag-all", "全部", self.sup.mat_tag.is_none())
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.sup.mat_tag = None; cx.notify();
+                })));
+        for (tag, count) in crate::canvas::tag_database(&cards) {
+            let active = self.sup.mat_tag.as_deref() == Some(tag.as_str());
+            let tag2 = tag.clone();
+            tag_row = tag_row.child(btn(t,
+                SharedString::from(format!("mat-tag-{tag}")),
+                format!("#{tag} · {count}"), active)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.sup.mat_tag = Some(tag2.clone()); cx.notify();
+                })));
+        }
+        panel = panel.child(tag_row);
+        let mut kind_row = div().flex().gap(px(space::S2)).flex_wrap()
+            .child(div().flex_1().child(Input::new(&self.sup.mat_query)))
+            .child(btn(t, "mat-kind-all", "全部类型", self.sup.mat_kind.is_none())
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.sup.mat_kind = None; cx.notify();
+                })));
+        for (kind, label) in store::RESEARCH_KINDS {
+            let active = self.sup.mat_kind.as_deref() == Some(kind);
+            kind_row = kind_row.child(btn(t,
+                SharedString::from(format!("mat-kind-{kind}")), label, active)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.sup.mat_kind = Some(kind.to_string()); cx.notify();
+                })));
+        }
+        panel = panel.child(kind_row);
+        let query = self.sup.mat_query.read(cx).value().to_string();
+        let visible: Vec<crate::canvas::MaterialCard> = crate::canvas::filter_cards(
+            &cards, self.sup.mat_tag.as_deref(), self.sup.mat_kind.as_deref(), &query)
+            .into_iter().cloned().collect();
+        // Positions: layout.json saved (per project) + session overrides.
+        let project_key = format!("research:{}", p.dir.display());
+        let mut saved = store::LayoutConfig::load(&self.root)
+            .graph_positions.get(&project_key).cloned().unwrap_or_default();
+        if self.sup.mat_project_key == project_key {
+            for (id, pos) in &self.sup.mat_positions {
+                saved.insert(id.clone(), *pos);
+            }
+        }
+        let positions: std::collections::HashMap<String, (f32, f32)> =
+            crate::canvas::resolve_positions(&visible, &saved)
+                .into_iter().map(|(id, x, y)| (id, (x, y))).collect();
+        let vp = self.sup.mat_viewport;
+        panel = panel.child(div().flex().items_center().gap(px(space::S2))
+            .child(btn(t, "mat-zoom-out", "－", false)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.sup.mat_viewport.zoom_by(0.85); cx.notify();
+                })))
+            .child(sup_muted(t, format!("{}% · {} 张卡", vp.zoom_percent(), visible.len())))
+            .child(btn(t, "mat-zoom-in", "＋", false)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.sup.mat_viewport.zoom_by(1.18); cx.notify();
+                })))
+            .child(btn(t, "mat-fit", "适应窗口", false)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.sup.mat_viewport.reset(); cx.notify();
+                })))
+            .child(sup_muted(t, "拖卡片移动（位置自动保存）· 拖空白平移 · 滚轮缩放".into())));
+        let mut canvas = div().id("material-canvas").relative().h(px(460.0))
+            .overflow_hidden().rounded(px(radius::MD)).bg(t.bg_app).cursor_grab()
+            .on_mouse_down(MouseButton::Left, cx.listener(
+                |this, event: &MouseDownEvent, _, cx| {
+                    this.sup.mat_pan_last = Some((
+                        event.position.x.as_f32(), event.position.y.as_f32()));
+                    cx.notify();
+                }))
+            .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| {
+                let dy = event.delta.pixel_delta(px(20.0)).y.as_f32();
+                if dy.abs() > 0.01 {
+                    this.sup.mat_viewport.zoom_by((dy * 0.002).exp().clamp(0.8, 1.25));
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+            }))
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
+                let (x, y) = (event.position.x.as_f32(), event.position.y.as_f32());
+                if let Some((id, sx, sy, ox, oy)) = this.sup.mat_drag.clone() {
+                    let (dx, dy) = this.sup.mat_viewport
+                        .screen_delta_to_world(x - sx, y - sy);
+                    this.sup.mat_positions.insert(id,
+                        [(ox + dx).max(0.0), (oy + dy).max(0.0)]);
+                    cx.notify();
+                } else if let Some((lx, ly)) = this.sup.mat_pan_last {
+                    this.sup.mat_viewport.pan_by(x - lx, y - ly);
+                    this.sup.mat_pan_last = Some((x, y));
+                    cx.notify();
+                }
+            }))
+            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| {
+                if this.sup.mat_drag.take().is_some() {
+                    this.persist_layout();
+                }
+                this.sup.mat_pan_last = None;
+                cx.notify();
+            }));
+        // Link labels for jump buttons.
+        let char_names: std::collections::HashMap<String, String> = p.characters()
+            .into_iter().map(|c| (c.id, c.name)).collect();
+        let world_names: std::collections::HashMap<String, String> = p.world_entries()
+            .into_iter().map(|w| (w.id, w.title)).collect();
+        let scene_names: std::collections::HashMap<String, String> = p.all_scenes()
+            .into_iter().map(|s| (s.id, s.title)).collect();
+        for card_item in &visible {
+            let id = card_item.id.clone();
+            let (wx, wy) = positions.get(&id).copied().unwrap_or((24.0, 24.0));
+            let (sx, sy) = vp.world_to_screen(wx, wy);
+            let selected = self.sup.research_sel.as_deref() == Some(id.as_str());
+            let mut card_div = div()
+                .id(SharedString::from(format!("mat-card-{id}")))
+                .absolute().left(px(sx)).top(px(sy))
+                .w(px(228.0 * vp.zoom)).p(px(space::S2))
+                .rounded(px(radius::MD))
+                .bg(if selected { t.bg_hover } else { t.bg_card })
+                .border_1()
+                .border_color(if selected { t.accent } else { t.border })
+                .cursor_pointer()
+                .on_mouse_down(MouseButton::Left, cx.listener({
+                    let id = id.clone();
+                    let key = project_key.clone();
+                    move |this, event: &MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                        this.sup.mat_pan_last = None;
+                        this.sup.research_sel = Some(id.clone());
+                        this.sup.research_page = 1;
+                        if this.sup.mat_project_key != key {
+                            this.sup.mat_project_key = key.clone();
+                            this.sup.mat_positions.clear();
+                        }
+                        this.sup.mat_drag = Some((id.clone(),
+                            event.position.x.as_f32(),
+                            event.position.y.as_f32(), wx, wy));
+                        cx.notify();
+                    }
+                }))
+                .child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
+                    .text_color(t.text_primary)
+                    .child(format!("[{}] {}", crate::canvas::kind_label(&card_item.kind),
+                                   card_item.title)))
+                .child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
+                    .text_color(t.text_secondary)
+                    .child(card_item.excerpt.clone()))
+                .child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
+                    .text_color(t.text_muted)
+                    .child(format!("{}{}", card_item.tags.iter()
+                        .map(|x| format!("#{x}")).collect::<Vec<_>>().join(" "),
+                        if card_item.compile_include { " · 已加入编译" } else { "" })))
+                .child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
+                    .text_color(t.text_muted)
+                    .child(card_item.source.chars().take(48).collect::<String>()));
+            for link in &card_item.links {
+                let (label, kind, target) = if let Some(tid) = link.strip_prefix("character:") {
+                    (format!("人物·{}", char_names.get(tid).cloned()
+                        .unwrap_or_else(|| tid.to_string())), "character", tid.to_string())
+                } else if let Some(tid) = link.strip_prefix("world:") {
+                    (format!("设定·{}", world_names.get(tid).cloned()
+                        .unwrap_or_else(|| tid.to_string())), "world", tid.to_string())
+                } else if let Some(tid) = link.strip_prefix("scene:") {
+                    (format!("场景·{}", scene_names.get(tid).cloned()
+                        .unwrap_or_else(|| tid.to_string())), "scene", tid.to_string())
+                } else { continue };
+                card_div = card_div.child(btn(t,
+                    SharedString::from(format!("mat-link-{id}-{link}")), label, false)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        match kind {
+                            "character" => {
+                                this.module = Module::Characters;
+                                this.open_character(target.clone(), window, cx);
+                            }
+                            "world" => {
+                                this.module = Module::World;
+                                this.open_world(target.clone(), window, cx);
+                            }
+                            _ => {
+                                this.module = Module::Manuscript;
+                                this.jump_to_scene(&target, window, cx);
+                            }
+                        }
+                        cx.notify();
+                    })));
+            }
+            canvas = canvas.child(card_div);
+        }
+        panel = panel.child(canvas);
+        // Selected card actions: highlight-to-card + link toggles.
+        if let Some(sel) = self.sup.research_sel.clone() {
+            if let Some(item) = p.research_item(&sel) {
+                panel = panel.child(section_title(t,
+                    &format!("选中卡片《{}》：高亮成卡 / 双向链接", item.title)));
+                let sel_hl = sel.clone();
+                panel = panel.child(div().flex().gap(px(space::S2))
+                    .child(div().flex_1().child(Input::new(&self.sup.highlight_text)))
+                    .child(btn(t, "mat-highlight", "高亮成卡（带出处）", true)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let text = this.sup.highlight_text.read(cx)
+                                .value().to_string();
+                            let page = this.project.as_ref()
+                                .and_then(|p| p.research_item(&sel_hl))
+                                .filter(|i| i.kind == "pdf")
+                                .map(|_| this.sup.research_page);
+                            if let Some(p) = this.project.as_mut() {
+                                this.sup.msg = match p.highlight_to_card(&sel_hl, page, &text) {
+                                    Ok(i) => format!("高亮已成卡：《{}》", i.title),
+                                    Err(e) => format!("成卡失败: {e}"),
+                                };
+                            }
+                            cx.notify();
+                        }))));
+                let mut link_row = div().flex().gap(px(space::S2)).flex_wrap()
+                    .child(sup_muted(t, "关联开关（再点取消）：".into()));
+                let mut targets: Vec<(String, String)> = Vec::new();
+                if let Some(cid) = &self.sel_character {
+                    targets.push((format!("character:{cid}"), "当前人物".into()));
+                }
+                if let Some(wid) = &self.sel_world {
+                    targets.push((format!("world:{wid}"), "当前设定".into()));
+                }
+                if let Some(sid) = &self.sel_scene {
+                    targets.push((format!("scene:{sid}"), "当前场景".into()));
+                }
+                if targets.is_empty() {
+                    link_row = link_row.child(sup_muted(t,
+                        "先在人物/世界/手稿页选中一个对象，再回来关联".into()));
+                }
+                for (link, label) in targets {
+                    let active = item.links.contains(&link);
+                    let sel2 = sel.clone();
+                    link_row = link_row.child(btn(t,
+                        SharedString::from(format!("mat-toggle-{link}")),
+                        format!("{}{label}", if active { "✓ " } else { "" }), active)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(p) = this.project.as_mut() {
+                                this.sup.msg = match p.toggle_research_link(&sel2, &link) {
+                                    Ok(links) => format!("卡片关联：{}", links.join("、")),
+                                    Err(e) => format!("关联失败: {e}"),
+                                };
+                            }
+                            cx.notify();
+                        })));
+                }
+                panel = panel.child(link_row);
+            }
+        }
+        panel.child(self.sup_msg(t))
+    }
+
+    // ---------- v2.2.0 journey review (Dashboard, read-only) ----------
+    pub(crate) fn journey_panel(&self, t: &Tokens, cx: &mut Context<Self>) -> Div {
+        let mut panel = card(t).child(section_title(t,
+            "路径回顾（章节场景 / 快照 / 里程碑 / 字数历程 · 只读）"));
+        let Some(p) = &self.project else {
+            return panel.child(sup_muted(t, "先打开一个项目".into()));
+        };
+        let events = p.journey_events();
+        if events.is_empty() {
+            return panel.child(sup_muted(t,
+                "还没有可回顾的路径：写下第一章、打第一个快照后，这里会铺成你的创作历程。".into()));
+        }
+        let vp = self.sup.journey_viewport;
+        panel = panel.child(div().flex().items_center().gap(px(space::S2))
+            .child(btn(t, "journey-zoom-out", "－", false)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.sup.journey_viewport.zoom_by(0.85); cx.notify();
+                })))
+            .child(sup_muted(t, format!("{}% · {} 个事件", vp.zoom_percent(), events.len())))
+            .child(btn(t, "journey-zoom-in", "＋", false)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.sup.journey_viewport.zoom_by(1.18); cx.notify();
+                })))
+            .child(btn(t, "journey-fit", "适应窗口", false)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.sup.journey_viewport.reset(); cx.notify();
+                })))
+            .child(sup_muted(t, "拖空白平移 · 滚轮缩放 · 点场景/快照跳转".into())));
+        let layout = crate::canvas::layout_journey(&events, 1400.0);
+        let mut canvas = div().id("journey-canvas").relative().h(px(430.0))
+            .overflow_hidden().rounded(px(radius::MD)).bg(t.bg_app).cursor_grab()
+            .on_mouse_down(MouseButton::Left, cx.listener(
+                |this, event: &MouseDownEvent, _, cx| {
+                    this.sup.journey_pan_last = Some((
+                        event.position.x.as_f32(), event.position.y.as_f32()));
+                    cx.notify();
+                }))
+            .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| {
+                let dy = event.delta.pixel_delta(px(20.0)).y.as_f32();
+                if dy.abs() > 0.01 {
+                    this.sup.journey_viewport.zoom_by((dy * 0.002).exp().clamp(0.8, 1.25));
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+            }))
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
+                if let Some((lx, ly)) = this.sup.journey_pan_last {
+                    let (x, y) = (event.position.x.as_f32(), event.position.y.as_f32());
+                    this.sup.journey_viewport.pan_by(x - lx, y - ly);
+                    this.sup.journey_pan_last = Some((x, y));
+                    cx.notify();
+                }
+            }))
+            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| {
+                this.sup.journey_pan_last = None;
+                cx.notify();
+            }));
+        for lane in [crate::canvas::JourneyLane::Structure,
+                     crate::canvas::JourneyLane::Snapshot,
+                     crate::canvas::JourneyLane::Milestone,
+                     crate::canvas::JourneyLane::Words] {
+            let (_, ly) = vp.world_to_screen(0.0, 16.0 + lane.row() as f32 * 104.0);
+            canvas = canvas.child(div().absolute().left(px(8.0)).top(px(ly))
+                .text_size(px(crate::theme::scaled_text(text_size::XS)))
+                .text_color(t.text_muted).child(lane.label()));
+        }
+        for (i, ev) in events.iter().enumerate() {
+            let wx = layout.get(i).map(|(_, x)| *x).unwrap_or(24.0);
+            let wy = 16.0 + ev.lane.row() as f32 * 104.0;
+            let (sx, sy) = vp.world_to_screen(wx, wy);
+            let target_kind = ev.target_kind.clone();
+            let target_id = ev.target_id.clone();
+            canvas = canvas.child(
+                div().id(SharedString::from(format!("journey-ev-{i}")))
+                    .absolute().left(px(sx)).top(px(sy))
+                    .w(px(190.0 * vp.zoom)).p(px(space::S2))
+                    .rounded(px(radius::MD)).bg(t.bg_card).border_1()
+                    .border_color(t.border).cursor_pointer()
+                    .on_mouse_down(MouseButton::Left, cx.listener(
+                        move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.sup.journey_pan_last = None;
+                            match target_kind.as_str() {
+                                "scene" => {
+                                    this.module = Module::Manuscript;
+                                    this.jump_to_scene(&target_id, window, cx);
+                                }
+                                "snapshot" => {
+                                    this.module = Module::Manuscript;
+                                    this.open_section("manuscript:more-tools");
+                                    this.sup.msg =
+                                        "已定位到快照区（版本树中查看该快照）".into();
+                                }
+                                _ => {}
+                            }
+                            cx.notify();
+                        }))
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
+                        .text_color(t.text_muted)
+                        .child(format!("{} · {}", ev.lane.label(),
+                                       store::format_time(ev.at))))
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
+                        .text_color(t.text_primary).child(ev.title.clone()))
+                    .child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
+                        .text_color(t.text_secondary).child(ev.detail.clone())));
+        }
+        panel.child(canvas).child(self.sup_msg(t))
+    }
+
     // ---------- R-09 Beat Board / Story Map (Plot) ----------
     pub(crate) fn beat_panel(&self, t: &Tokens, cx: &mut Context<Self>) -> Div {
         let mut panel = card(t)

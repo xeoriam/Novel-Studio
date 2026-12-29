@@ -50,6 +50,7 @@ pub const SECTIONS: &[SectionSpec] = &[
     s("dashboard:stats", "dashboard", "项目统计详情", "各章字数 / 每日新增 / 出场频次", false),
     s("dashboard:activity", "dashboard", "最近活动", "活动日志", false),
     s("dashboard:templates", "dashboard", "模板库 Templates", "项目 / 结构 / 卡模板", false),
+    s("dashboard:journey", "dashboard", "路径回顾", "章节 / 快照 / 里程碑 / 字数历程", false),
     s("dashboard:reports", "dashboard", "报告中心 Reports", "出场 / 地点 / 双语进度报告", false),
     // Manuscript: paper primary; secondary tools folded.
     s("manuscript:more-tools", "manuscript", "更多写作工具", "连续编辑 / 版本 / 分屏 / 批注 / AI 改写", false),
@@ -72,6 +73,7 @@ pub const SECTIONS: &[SectionSpec] = &[
     s("knowledge:term-check", "knowledge", "双语术语一致性检查", "只报告，不自动改稿", false),
     s("knowledge:rag", "knowledge", "RAG 向量索引", "Ollama embeddings / 索引状态", false),
     s("knowledge:recall", "knowledge", "召回质量测试", "Recall@k / MRR（调试）", false),
+    s("knowledge:material-canvas", "knowledge", "素材积累画布", "卡片 / 标签数据库 / 高亮成卡 / 双向链接", false),
     s("knowledge:research", "knowledge", "Research 研究资料", "笔记 / 图片 / PDF / 网页快照", false),
     // AI Assistant: model status + task entry + Diff Review primary.
     s("ai:model-advanced", "ai", "模型与生成高级设置", "模型切换 / 流式 / 超时 / 上下文预算", false),

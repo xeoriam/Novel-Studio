@@ -1,4 +1,4 @@
-# Novel Studio v2.1.0（自动更新提醒）
+# Novel Studio v2.2.0（素材积累画布 + 路径回顾）
 
 Local-first AI 小说创作工作空间。**Rust + GPUI 原生桌面应用**（不是网页套壳、不用 WebView），Linux / Wayland / Niri 优先。所有数据保存在本地，不注册、无遥测；仅打开时后台查一次版本更新（默认开、可关、失败静默、只提醒不自动安装，见 docs/UPDATE.md）；AI 只能提出建议，未经确认不得覆盖原稿。
 
@@ -6,7 +6,15 @@ Local-first AI 小说创作工作空间。**Rust + GPUI 原生桌面应用**（�
 
 > 技术栈说明：PRD/UI_SPEC 原推荐 Tauri 2 + React，用户已明确改定为 Rust + GPUI 原生实现。UI_SPEC 的 CSS Variables/Token 已翻译为 Rust 主题常量（`src/theme.rs`）；图标为 Lucide 官方 SVG（ISC 许可，`assets/icons/`，含 LICENSE 文件），嵌入二进制由 GPUI SVG 元素渲染。
 
-## 功能（v2.1.0 自动更新提醒 + v2.0.0 大版本）
+- **素材积累画布**（Knowledge 页折叠区）：Research 笔记/摘录/图片/
+  PDF/网页剪藏统一卡片化，无限画布拖拽平移缩放（位置存
+  layout.json 按项目隔离），标签数据库筛选、类型筛选、搜索；
+  高亮成卡带出处（源标题/页码/URL），卡片与人物/世界观/场景
+  双向链接可跳转。参考 Flexnote 机制（闭源，只学不抄）。
+- **路径回顾**（Dashboard 折叠区，只读）：章节场景/快照/里程碑/
+  近 90 天字数历程四泳道时间带，可平移缩放，点击场景/快照跳转。
+
+## 功能（v2.2.0 素材画布/路径回顾 + v2.1.0 自动更新 + v2.0.0 大版本）
 
 - **自动更新提醒**：每次打开后台检查 GitHub Releases（源可
   改、兼容 version.json），有新版 toast + 状态栏打开下载页；

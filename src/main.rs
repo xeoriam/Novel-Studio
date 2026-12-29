@@ -1,4 +1,4 @@
-//! Novel Studio v2.1.0 — Local-first novel creation workspace.
+//! Novel Studio v2.2.0 — Local-first novel creation workspace.
 //! Rust + GPUI native desktop app (Linux / Wayland / Niri first). No WebView.
 //!
 //! Module map: `ui` (GPUI pages/components), `store` (local-first
@@ -7,6 +7,7 @@
 //! `doctor` (`--doctor` self-check), `theme` (design tokens).
 
 mod a11y;
+mod canvas;
 mod ai;
 mod checks;
 mod doctor;

@@ -394,6 +394,109 @@ rest = after;
 out
 }
 
+// =====================================================================
+// v2.2.0 material canvas + journey review (docs/V2.2.0-工程指导.md)
+// =====================================================================
+
+impl Project {
+    /// Material cards over all Research items (view model only).
+    pub fn material_cards(&self) -> Vec<crate::canvas::MaterialCard> {
+        self.research_items().into_iter().map(|i| crate::canvas::MaterialCard {
+            excerpt: crate::canvas::card_excerpt(&i.summary, &i.body, 120),
+            source: crate::canvas::card_source(&i.kind, &i.url, &i.path),
+            tags: crate::canvas::parse_tags(&i.tags),
+            id: i.id, kind: i.kind, title: i.title, links: i.links,
+            compile_include: i.compile_include, updated_at: i.updated_at,
+        }).collect()
+    }
+
+    /// Highlight-to-card: selected text from any Research item
+    /// becomes a new excerpt card with attribution; source untouched.
+    pub fn highlight_to_card(&mut self, research_id: &str, page: Option<i64>,
+                             text: &str) -> Result<ResearchItem> {
+        self.ensure_writable("高亮成卡")?;
+        let src = self.research_item(research_id)
+            .ok_or_else(|| anyhow::anyhow!("Research 条目不存在"))?;
+        anyhow::ensure!(!text.trim().is_empty(), "高亮文本不能为空");
+        let (title, body, tags, summary) = crate::canvas::highlight_card_fields(
+            &src.title, &src.url, page, text,
+            &crate::canvas::parse_tags(&src.tags));
+        let mut item = ResearchItem {
+            kind: "note".into(), title, body, tags, summary,
+            links: src.links.clone(), ..Default::default()
+        };
+        self.save_research_item(&mut item)?;
+        Ok(item)
+    }
+
+    /// Toggle a bidirectional link on a material card.
+    pub fn toggle_research_link(&mut self, research_id: &str, link: &str)
+        -> Result<Vec<String>> {
+        self.ensure_writable("关联素材卡")?;
+        anyhow::ensure!(
+            ["character:", "world:", "scene:"].iter().any(|p| link.starts_with(p)),
+            "链接须为 character:/world:/scene: 前缀");
+        let mut item = self.research_item(research_id)
+            .ok_or_else(|| anyhow::anyhow!("Research 条目不存在"))?;
+        item.links = crate::canvas::toggle_link(&item.links, link);
+        let links = item.links.clone();
+        self.save_research_item(&mut item)?;
+        Ok(links)
+    }
+
+    /// Journey-review events (read-only): structure, snapshots,
+    /// milestones and the 90-day word history.
+    pub fn journey_events(&self) -> Vec<crate::canvas::JourneyEvent> {
+        use crate::canvas::{JourneyEvent, JourneyLane};
+        let mut out = Vec::new();
+        let chapters = self.chapters();
+        let chapter_title: HashMap<String, String> = chapters.iter()
+            .map(|c| (c.id.clone(), c.title.clone())).collect();
+        for sc in self.all_scenes() {
+            out.push(JourneyEvent {
+                lane: JourneyLane::Structure, at: sc.updated_at,
+                title: sc.title.clone(),
+                detail: format!("{} · {}", chapter_title.get(&sc.chapter_id)
+                    .cloned().unwrap_or_default(), sc.status),
+                target_kind: "scene".into(), target_id: sc.id,
+            });
+        }
+        for v in self.version_tree(None) {
+            out.push(JourneyEvent {
+                lane: JourneyLane::Snapshot, at: v.created_at,
+                title: if v.name.is_empty() { v.scene_title.clone() } else { v.name.clone() },
+                detail: format!("{} · {} · {} 字（{:+}）", v.scene_title, v.trigger,
+                                v.words, v.word_delta),
+                target_kind: "snapshot".into(), target_id: v.version_id,
+            });
+        }
+        for m in self.milestones() {
+            out.push(JourneyEvent {
+                lane: JourneyLane::Milestone, at: m.created_at,
+                title: m.name.clone(),
+                detail: format!("{} · {} 个场景版本", m.scope, m.items),
+                target_kind: String::new(), target_id: String::new(),
+            });
+        }
+        let days: Vec<(String, i64)> = self.writing_history(90).into_iter()
+            .filter(|d| d.has_exact || d.has_approx)
+            .map(|d| (d.date, if d.has_exact { d.exact_words }
+                      else { d.approx_words as i64 })).collect();
+        let cumulative = crate::canvas::cumulative_words(&days);
+        for ((date, delta), (_, total)) in days.iter().zip(cumulative.iter()) {
+            let at = crate::store::util::parse_date_start(date).unwrap_or(0);
+            out.push(JourneyEvent {
+                lane: JourneyLane::Words, at,
+                title: date.clone(),
+                detail: format!("当日 {delta:+} 字 · 累计 {total} 字"),
+                target_kind: String::new(), target_id: String::new(),
+            });
+        }
+        out.sort_by_key(|e| e.at);
+        out
+    }
+}
+
 /// Minimal pure-Rust PDF text extraction (no new dependency):
 /// inflates FlateDecode streams with flate2 and reads Tj/TJ text
 /// showing operators page by page. This is a text-page view — PDF
@@ -2952,7 +3055,37 @@ mod tests {
         pdf.into_bytes()
     }
 
-    #[test]
+        #[test]
+    fn material_canvas_highlight_links_and_journey() {
+        let (_root, mut p) = sample_project("sup-canvas");
+        let mut note = p.add_research_note("雾港志", "灯塔三闪，雾笛长鸣。").unwrap();
+        note.tags = "雾港,灯塔".into();
+        p.save_research_item(&mut note).unwrap();
+        // Cards + tag database view model.
+        let cards = p.material_cards();
+        assert!(cards.iter().any(|c| c.title == "雾港志"
+            && c.tags == vec!["雾港".to_string(), "灯塔".to_string()]));
+        // Highlight-to-card keeps attribution, source untouched.
+        let card = p.highlight_to_card(&note.id, None, "灯塔三闪").unwrap();
+        assert!(card.body.contains("摘自《雾港志》"));
+        assert!(card.tags.contains("摘录"));
+        assert_eq!(p.research_item(&note.id).unwrap().body, "灯塔三闪，雾笛长鸣。");
+        assert!(p.highlight_to_card(&note.id, None, "  ").is_err());
+        // Bidirectional link toggle + reverse lookup.
+        let scene_id = p.all_scenes()[0].id.clone();
+        let link = format!("scene:{scene_id}");
+        assert_eq!(p.toggle_research_link(&card.id, &link).unwrap(), vec![link.clone()]);
+        let cards = p.material_cards();
+        assert_eq!(crate::canvas::cards_for_entity(&cards, &link).len(), 1);
+        assert!(p.toggle_research_link(&card.id, &link).unwrap().is_empty());
+        assert!(p.toggle_research_link(&card.id, "bogus:x").is_err());
+        // Journey: structure events exist, read-only, sorted.
+        let events = p.journey_events();
+        assert!(events.iter().any(|e| e.target_kind == "scene"));
+        assert!(events.windows(2).all(|w| w[0].at <= w[1].at));
+    }
+
+#[test]
     fn research_pdf_excerpt_bookmark_and_compile_exclusion() {
         let (root, mut p) = sample_project("sup-research");
         let pdf_path = root.join("资料.pdf");
@@ -3336,7 +3469,7 @@ mod tests {
         assert!(cause.contains("项目锁") && !next.is_empty());
         let diag = diagnostic_text("1.0.0", &root, None, "restic 未安装");
         assert!(diag.contains("可能原因") && diag.contains("下一步"));
-        assert!(changelog_latest().contains("v2.1.0"));
+        assert!(changelog_latest().contains("v2.2.0"));
         let _ = std::fs::remove_dir_all(&root);
     }
 

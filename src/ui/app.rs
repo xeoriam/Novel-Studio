@@ -1942,7 +1942,7 @@ impl NovelStudio {
         folds.insert("studio:advanced".into(), self.studio_advanced);
         cfg.section_expanded = folds;
         // v1.2.0 manual graph positions (layout.json only)
-        cfg.graph_positions = [
+        let mut positions: HashMap<String, HashMap<String, [f32; 2]>> = [
             ("characters", &self.char_gv), ("world", &self.world_gv),
             ("plot", &self.plot_gv),
         ].into_iter()
@@ -1950,6 +1950,22 @@ impl NovelStudio {
             .map(|(k, st)| (k.to_string(), st.overrides.map.iter()
                 .map(|(id, (x, y))| (id.clone(), [*x, *y])).collect()))
             .collect();
+        // v2.2.0 material-card positions (layout.json only,
+        // per-project key); preserve other projects' entries.
+        for (k, v) in cfg.graph_positions.iter() {
+            if k.starts_with("research:") {
+                positions.entry(k.clone()).or_insert_with(|| v.clone());
+            }
+        }
+        if !self.sup.mat_project_key.is_empty()
+            && !self.sup.mat_positions.is_empty() {
+            let entry = positions.entry(self.sup.mat_project_key.clone())
+                .or_default();
+            for (id, pos) in &self.sup.mat_positions {
+                entry.insert(id.clone(), *pos);
+            }
+        }
+        cfg.graph_positions = positions;
         let _ = cfg.save(&self.root);
     }
 
@@ -2325,6 +2341,20 @@ impl Render for NovelStudio {
                     }
                     cx.notify();
                 }
+                if let Some((lx, ly)) = this.sup.mat_pan_last {
+                    let (x, y) = (event.position.x.as_f32(),
+                                  event.position.y.as_f32());
+                    this.sup.mat_viewport.pan_by(x - lx, y - ly);
+                    this.sup.mat_pan_last = Some((x, y));
+                    cx.notify();
+                }
+                if let Some((lx, ly)) = this.sup.journey_pan_last {
+                    let (x, y) = (event.position.x.as_f32(),
+                                  event.position.y.as_f32());
+                    this.sup.journey_viewport.pan_by(x - lx, y - ly);
+                    this.sup.journey_pan_last = Some((x, y));
+                    cx.notify();
+                }
                 if let Some((lx, ly)) = this.sup.beat_pan_last {
                     let (x, y) = (event.position.x.as_f32(),
                                   event.position.y.as_f32());
@@ -2363,6 +2393,11 @@ impl Render for NovelStudio {
                         cx.notify();
                     }
                     this.sup.beat_pan_last = None;
+                    if this.sup.mat_drag.take().is_some() {
+                        this.persist_layout();
+                    }
+                    this.sup.mat_pan_last = None;
+                    this.sup.journey_pan_last = None;
                     if this.dragging.take().is_some() {
                         this.persist_layout();
                         cx.notify();
