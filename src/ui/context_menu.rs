@@ -5,9 +5,9 @@
 //! `crate::commands` (single registry). Execution reuses the
 //! existing store APIs, so read-only guard (`ensure_writable`
 //! inside the store) and the delete-confirmation overlay keep
-//! applying unchanged. AI entries are placeholders that open
-//! the existing selection-rewrite panel (Diff Review); the
-//! scene-embedded AI itself is v3.2.
+//! applying unchanged. v3.2.0: AI entries open the
+//! scene-embedded panel (`scene_ai`) — context assembled and
+//! shown, result confirmed in place, never auto-applied.
 
 use super::*;
 use crate::commands::{
@@ -347,22 +347,10 @@ impl NovelStudio {
                     s.focus(window, cx);
                 });
             }
-            "ai-polish" | "ai-expand" | "ai-consistency" => {
-                let instruction = match id {
-                    "ai-polish" => "润色语言，保留原意与叙事视角",
-                    "ai-expand" => "扩写这一段，补充细节与感官描写，保留原意",
-                    _ => "检查这段与人物设定/世界观/术语是否一致，只指出问题并给出最小修改",
-                };
-                self.sel_instruction
-                    .update(cx, |s, cx| s.set_value(instruction, window, cx));
-                self.module = Module::Manuscript;
-                self.show_sel_rewrite = true;
-                self.open_section("manuscript:more-tools");
-                self.status_msg = if id == "ai-consistency" {
-                    "AI 查一致性：已打开选区改写（v3.2 将深化为场景内一致性检查）；生成后走 Diff Review，未确认不改稿".into()
-                } else {
-                    "已打开 AI 选区改写（要求已预填）；生成后走 Diff Review，未确认不改稿".into()
-                };
+            "ai-polish" | "ai-expand" | "ai-consistency" | "ai-continue" => {
+                if let Some(action) = ai::SceneAction::from_command(id) {
+                    self.open_scene_ai(action, cx);
+                }
             }
             "annotate" => {
                 self.module = Module::Manuscript;
@@ -774,8 +762,8 @@ impl NovelStudio {
 
     // ------------------------------------------------ selection toolbar
 
-    /// Floating selection toolbar (zh manuscript): format + AI
-    /// placeholder + annotate. Rendered only with a non-empty
+    /// Floating selection toolbar (zh manuscript): format +
+    /// scene AI (polish/expand/consistency) + annotate. Rendered only with a non-empty
     /// selection, pinned top-centre of the editor area: the
     /// engine reports selection bounds in window coordinates
     /// and there is no parent-bounds callback to convert them
@@ -828,6 +816,7 @@ impl NovelStudio {
         bar = bar.child(div().w(px(1.0)).h(px(18.0)).bg(t.border));
         bar = item(bar, "ai-polish", "AI 润色", cx);
         bar = item(bar, "ai-expand", "AI 扩写", cx);
+        bar = item(bar, "ai-consistency", "AI 查一致性", cx);
         bar = bar.child(div().w(px(1.0)).h(px(18.0)).bg(t.border));
         bar = item(bar, "annotate", "批注", cx);
         let bar = bar.child(

@@ -18,6 +18,7 @@ pub(crate) mod knowledge;
 pub(crate) mod manuscript;
 pub(crate) mod nocturne;
 pub(crate) mod plot;
+pub(crate) mod scene_ai;
 pub(crate) mod pro;
 pub(crate) mod settings;
 pub(crate) mod shell;
@@ -34,6 +35,7 @@ pub(crate) use app::{
     make_input, make_textarea,
 };
 pub(crate) use context_menu::{ContextMenuState, MenuTarget, TextDragState};
+pub(crate) use scene_ai::{SceneAiPhase, SceneAiState};
 pub(crate) use crate::commands::ObjectKind;
 #[allow(unused_imports)]
 pub(crate) use components::{btn, card, empty_state, field_label, fold_header, lucide, page_header, pager, pressed_binding, section_title};

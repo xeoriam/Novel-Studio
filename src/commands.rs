@@ -62,9 +62,10 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("edit-cut", "剪切", "ctrl+x", "edit"),
     c("edit-paste", "粘贴", "ctrl+v", "edit"),
     c("edit-select-all", "全选", "ctrl+a", "edit"),
-    c("ai-polish", "AI 润色（选区改写）", "", "ai"),
-    c("ai-expand", "AI 扩写（选区改写）", "", "ai"),
-    c("ai-consistency", "AI 查一致性（v3.2 深化）", "", "ai"),
+    c("ai-polish", "AI 润色（场景内）", "", "ai"),
+    c("ai-expand", "AI 扩写（场景内）", "", "ai"),
+    c("ai-consistency", "AI 查一致性（场景内）", "", "ai"),
+    c("ai-continue", "AI 续写本段", "", "ai"),
     c("annotate", "加批注", "", "edit"),
     c("term-lookup", "查术语", "", "edit"),
     c("format-bold", "加粗 **", "", "format"),
@@ -222,25 +223,40 @@ fn cmd_label(id: &str, label: String) -> MenuEntry {
 pub fn menu_for(kind: ObjectKind, ctx: &MenuCtx) -> Vec<MenuEntry> {
     use MenuEntry::Separator as Sep;
     match kind {
-        ObjectKind::ManuscriptSelection => vec![
-            cmd_if("edit-copy", ctx.has_selection),
-            cmd_if("edit-cut", ctx.has_selection),
-            cmd("edit-paste"),
-            cmd("edit-select-all"),
-            Sep,
-            cmd_if("ai-polish", ctx.has_selection && ctx.lang_zh),
-            cmd_if("ai-expand", ctx.has_selection && ctx.lang_zh),
-            cmd_if("ai-consistency", ctx.has_selection && ctx.lang_zh),
-            Sep,
-            cmd_if("annotate", ctx.has_selection && ctx.lang_zh),
-            cmd_if("term-lookup", ctx.has_selection),
-            Sep,
-            MenuEntry::Info(if ctx.has_selection {
-                format!("选区 {} 字 · {} 字符", ctx.selection_words, ctx.selection_chars)
+        ObjectKind::ManuscriptSelection => {
+            // v3.2: with a selection the three selection AI
+            // actions; without one, paragraph continuation
+            // (keeps the 5-9 action invariant).
+            let ai_group: Vec<MenuEntry> = if ctx.has_selection {
+                vec![
+                    cmd_if("ai-polish", ctx.lang_zh),
+                    cmd_if("ai-expand", ctx.lang_zh),
+                    cmd_if("ai-consistency", ctx.lang_zh),
+                ]
             } else {
-                "未选中文字（Alt+点击加光标，Alt+Shift 拖拽列选）".to_string()
-            }),
-        ],
+                vec![cmd_if("ai-continue", ctx.lang_zh)]
+            };
+            let mut entries = vec![
+                cmd_if("edit-copy", ctx.has_selection),
+                cmd_if("edit-cut", ctx.has_selection),
+                cmd("edit-paste"),
+                cmd("edit-select-all"),
+                Sep,
+            ];
+            entries.extend(ai_group);
+            entries.extend([
+                Sep,
+                cmd_if("annotate", ctx.has_selection && ctx.lang_zh),
+                cmd_if("term-lookup", ctx.has_selection),
+                Sep,
+                MenuEntry::Info(if ctx.has_selection {
+                    format!("选区 {} 字 · {} 字符", ctx.selection_words, ctx.selection_chars)
+                } else {
+                    "未选中文字（Alt+点击加光标，Alt+Shift 拖拽列选）".to_string()
+                }),
+            ]);
+            entries
+        }
         ObjectKind::Scene => vec![
             cmd("obj-open"), cmd("obj-rename"), cmd("obj-snapshot"), Sep,
             cmd("obj-move-up"), cmd("obj-move-down"), cmd("obj-add-scene"), Sep,

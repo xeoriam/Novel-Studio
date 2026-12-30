@@ -1,4 +1,6 @@
-//! AI Assistant page and AI actions (summary, grounded Q&A, character
+//! AI Assistant overview page (v3.2: model management + history
+//! overview; daily writing AI lives in the Manuscript scene,
+//! see `scene_ai`) and AI actions (summary, grounded Q&A, character
 //! deep check, RAG index build, paragraph translation, revision,
 //! selection rewrite, history, recall test).
 //! Prompt text lives in `crate::ai::prompts` (versioned).
@@ -91,7 +93,19 @@ impl NovelStudio {
     /// recorded to ai_history and dispatched by kind. The manuscript
     /// is never touched here — Diff Review decides.
     pub(crate) fn start_generation(&mut self, job: GenJob, cx: &mut Context<Self>) {
-        let Some(model) = self.ollama_model() else {
+        // v3.2.0: local Ollama first; when no local model but
+        // the user explicitly enabled a remote endpoint, use it
+        // (non-streaming, https never downgraded). Neither =
+        // honest local-rules explanation, never a fake result.
+        let remote = if self.ollama_model().is_none() {
+            self.remote_ready()
+        } else {
+            None
+        };
+        let Some(model) = self
+            .ollama_model()
+            .or_else(|| remote.as_ref().map(|c| c.model.clone()))
+        else {
             self.status_msg = self.local_rules_msg();
             cx.notify();
             return;
@@ -107,17 +121,26 @@ impl NovelStudio {
         let cancel = self.ai_cancel.clone();
         let addr = self.ollama_addr.clone();
         let timeout = self.ai_timeout_secs;
-        let stream = self.ai_stream;
-        self.status_msg = format!(
-            "AI 生成中（{model}，{}，超时 {timeout} 秒，可取消）…",
-            if stream { "流式" } else { "非流式" }
-        );
+        let stream = self.ai_stream && remote.is_none();
+        self.status_msg = if remote.is_some() {
+            format!(
+                "AI 生成中（远程 {model}，非流式，超时 {timeout} 秒；取消为丢弃结果）…"
+            )
+        } else {
+            format!(
+                "AI 生成中（{model}，{}，超时 {timeout} 秒，可取消）…",
+                if stream { "流式" } else { "非流式" }
+            )
+        };
         let (tx, rx) = std::sync::mpsc::channel::<GenMsg>();
         let prompt = job.prompt.clone();
         let model2 = model.clone();
         std::thread::spawn(move || {
             let received = Arc::new(AtomicBool::new(false));
-            let result = if stream {
+            let result = if let Some(cfg) = &remote {
+                ai::generate_remote(cfg, &prompt, 0.7, timeout)
+                    .map_err(|e| format!("{e}"))
+            } else if stream {
                 let tx2 = tx.clone();
                 let received2 = received.clone();
                 match ai::generate_stream_at(&addr, &model2, &prompt, timeout, &cancel, |d| {
@@ -189,9 +212,21 @@ impl NovelStudio {
 
     fn finish_generation(&mut self, job: &GenJob, model: &str, result: Result<String, String>) {
         self.ai_busy = false;
+        // Cancel-discard: a remote request already sent cannot
+        // be recalled; its result is dropped, never applied.
+        let result = if result.is_ok() && self.ai_cancel.load(Ordering::Relaxed) {
+            Err("已取消（用户中止）".to_string())
+        } else {
+            result
+        };
         let text = match result {
             Ok(t) => t,
             Err(e) => {
+                if job.kind.starts_with("scene-") {
+                    if let Some(s) = &mut self.scene_ai {
+                        s.phase = SceneAiPhase::Confirm;
+                    }
+                }
                 self.status_msg = if e.contains("已取消") {
                     "生成已取消，原稿未改动".into()
                 } else {
@@ -201,8 +236,18 @@ impl NovelStudio {
             }
         };
         // Selection replies carry 【建议】+【原因】; store them split.
-        let (output, reason) = if job.kind == "selection" {
-            ai::parse_rewrite_suggestion(&text)
+        // Scene consistency stores the fix (or report) as output.
+        let (output, reason) = if job.kind == "selection"
+            || job.kind == "scene-polish"
+            || job.kind == "scene-expand"
+        {
+            ai::parse_scene_rewrite(&text)
+        } else if job.kind == "scene-consistency" {
+            let r = ai::parse_consistency_reply(&text);
+            match r.fix {
+                Some(fix) => (fix, r.problems),
+                None => (String::new(), r.problems),
+            }
         } else {
             (text.clone(), String::new())
         };
@@ -263,6 +308,34 @@ impl NovelStudio {
                 }
                 self.status_msg =
                     "逐段译文建议已生成，请在 Diff Review 确认（未自动写入）".into();
+            }
+            "scene-polish" | "scene-expand" | "scene-consistency" | "scene-continue" => {
+                // v3.2.0 in-place review: fill the scene panel if
+                // it is still open; history keeps the record
+                // either way.
+                match &mut self.scene_ai {
+                    Some(s) if s.action.history_kind() == job.kind => {
+                        s.phase = SceneAiPhase::Review;
+                        s.history_id = history_id;
+                        if job.kind == "scene-consistency" {
+                            s.problems = reason;
+                            s.suggestion = output;
+                            s.reason = String::new();
+                        } else if job.kind == "scene-continue" {
+                            s.suggestion = output.trim().to_string();
+                            s.reason = "续写将插入锚点段落之后（新段落）".into();
+                        } else {
+                            s.suggestion = output;
+                            s.reason = reason;
+                        }
+                        self.status_msg =
+                            "AI 建议已生成，请在正文旁就地 Diff 确认（未自动修改原稿）".into();
+                    }
+                    _ => {
+                        self.status_msg =
+                            "AI 建议已生成并记入 AI 历史（场景面板已关闭，可在 AI 页历史重开）".into();
+                    }
+                }
             }
             "deep-check" => {
                 let local = job.local_prefix.clone().unwrap_or_default();
@@ -913,6 +986,56 @@ impl NovelStudio {
                 }
                 self.status_msg = "已从 AI 历史重新打开选区 Diff（采纳时仍校验偏移）".into();
             }
+            "scene-polish" | "scene-expand" | "scene-consistency"
+                if entry.sel_start >= 0 && entry.sel_end > entry.sel_start =>
+            {
+                let action = match entry.kind.as_str() {
+                    "scene-expand" => ai::SceneAction::Expand,
+                    "scene-consistency" => ai::SceneAction::Consistency,
+                    _ => ai::SceneAction::Polish,
+                };
+                let sel = ai::Selection {
+                    scene_id: entry.scene_id.clone(),
+                    lang: entry.lang.clone(),
+                    start: entry.sel_start as usize,
+                    end: entry.sel_end as usize,
+                    original: entry.original_text.clone(),
+                    hash: ai::content_hash(&entry.original_text),
+                };
+                self.scene_ai = Some(SceneAiState {
+                    action,
+                    scene_id: entry.scene_id.clone(),
+                    sel: Some(sel),
+                    anchor: None,
+                    target: entry.original_text.clone(),
+                    context: Vec::new(),
+                    expanded: None,
+                    phase: SceneAiPhase::Review,
+                    suggestion: entry.output.clone(),
+                    reason: if action == ai::SceneAction::Consistency {
+                        String::new()
+                    } else {
+                        entry.reason.clone()
+                    },
+                    problems: if action == ai::SceneAction::Consistency {
+                        entry.reason.clone()
+                    } else {
+                        String::new()
+                    },
+                    history_id: Some(entry.id.clone()),
+                    blocked_note: String::new(),
+                    model_note: format!("自 AI 历史重开（{}）", entry.model),
+                });
+                self.module = Module::Manuscript;
+                if self.sel_scene.as_deref() != Some(entry.scene_id.as_str()) {
+                    if let Some(sc) = self.project.as_ref().and_then(|p| {
+                        p.all_scenes().into_iter().find(|s| s.id == entry.scene_id)
+                    }) {
+                        self.open_scene(sc.chapter_id, sc.id, sc.title, window, cx);
+                    }
+                }
+                self.status_msg = "已从 AI 历史重新打开场景内 Diff（采纳时仍校验偏移）".into();
+            }
             "revision" => {
                 self.ai_suggestion =
                     Some((entry.original_text.clone(), entry.output.clone()));
@@ -995,7 +1118,25 @@ impl NovelStudio {
                 div()
                     .text_size(px(crate::theme::scaled_text(text_size::LG)))
                     .text_color(t.text_primary)
-                    .child("AI Assistant 本地 AI 助手"),
+                    .child("AI Assistant · 模型管理与历史总览"),
+            )
+            .child(
+                card(t)
+                    .border_color(t.accent)
+                    .child(section_title(t, "AI 已下沉到写作场景（v3.2）"))
+                    .child(
+                        div()
+                            .text_size(px(crate::theme::scaled_text(text_size::SM)))
+                            .text_color(t.text_secondary)
+                            .child("日常写作不用再来本页：Manuscript 里选中正文用选区浮条/右键「AI 润色·扩写·查一致性」，光标段落旁「AI 续写本段」；上下文自动组装并明示，结果就地 Diff 确认。本页退为模型管理、生成历史总览与总览型工具（整场景修改/摘要/设定查询/人物深检保留）。"),
+                    )
+                    .child(
+                        btn(t, "ai-goto-manuscript", "去 Manuscript 写作场景", true)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.module = Module::Manuscript;
+                                cx.notify();
+                            })),
+                    ),
             )
             .child(self.model_status_card(t, &status_text, cx))
             .when(self.ai_busy || !self.ai_stream_text.is_empty(), |d| {

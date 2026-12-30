@@ -60,6 +60,34 @@ pub const PROMPT_TEMPLATES: &[PromptTemplate] = &[
         summary: "单段中文译英文，只输出译文，保持视角与专名一致。",
         body: "把下面这段中文小说正文翻译成英文，只输出译文，不要解释。保持叙事视角与专名一致。\n\n{zh}",
     },
+    PromptTemplate {
+        id: "scene-polish",
+        version: "1.0",
+        title: "场景内润色（选区+上下文）",
+        summary: "v3.2 选区浮条/右键润色：带勾选上下文，只改选区，【建议】+【原因】进就地 Diff。",
+        body: "只改写选中文字，上下文仅供保持一致。要求：{instruction}\n上下文：\n{context}\n选中文字：\n{selection}",
+    },
+    PromptTemplate {
+        id: "scene-expand",
+        version: "1.0",
+        title: "场景内扩写（选区+上下文）",
+        summary: "v3.2 选区扩写：补细节与感官描写，不引入与上下文矛盾的新设定。",
+        body: "只扩写选中文字，上下文仅供保持一致。要求：{instruction}\n上下文：\n{context}\n选中文字：\n{selection}",
+    },
+    PromptTemplate {
+        id: "scene-consistency",
+        version: "1.0",
+        title: "场景内查一致性（报告+最小修改）",
+        summary: "v3.2 对照出场人物/设定/术语/前文查矛盾，【问题】+【建议】，只报告、确认才改稿。",
+        body: "对照上下文查矛盾，只依据上下文与正文。上下文：\n{context}\n待查正文：\n{selection}",
+    },
+    PromptTemplate {
+        id: "scene-continue",
+        version: "1.0",
+        title: "段落旁续写",
+        summary: "v3.2 光标段落续写一段，只输出续写正文，插入确认后落稿。",
+        body: "顺着光标段落续写一段，只输出续写正文。上下文：\n{context}\n光标段落：\n{selection}",
+    },
 ];
 
 pub fn prompt_template(id: &str) -> Option<&'static PromptTemplate> {

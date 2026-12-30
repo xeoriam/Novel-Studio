@@ -2927,7 +2927,7 @@ pub fn module_help(module: &str) -> (&'static str, &'static str) {
         "dashboard" => ("Dashboard 总览",
             "项目总览、字数统计、最近活动与新手引导/导览清单。模板库与报告中心也在这里。"),
         "manuscript" => ("Manuscript 手稿",
-            "章节/场景正文编辑（Markdown 本地保存、自动保存）。版本历史（快照）可并排对比、逐段恢复；批注与修订模式在编辑工作台。"),
+            "章节/场景正文编辑（Markdown 本地保存、自动保存）。选区浮条/右键 AI 润色·扩写·查一致性、段落旁 AI 续写均在场景内就地确认；版本历史（快照）可并排对比、逐段恢复。"),
         "characters" => ("Characters 人物",
             "人物卡、关系图与关系矩阵。别名会自动归并出场统计；删除被引用的人物前会列出引用并要求确认。"),
         "world" => ("World 世界观",
@@ -2939,7 +2939,7 @@ pub fn module_help(module: &str) -> (&'static str, &'static str) {
         "knowledge" => ("Knowledge 知识库",
             "术语表、Research 研究资料（笔记/图片/PDF/网页快照，默认不进编译）、跨项目 Scrapbook 与 RAG 检索索引。"),
         "ai" => ("AI Assistant",
-            "本地 Ollama 模型。AI 建议必须经 Diff Review 确认，未经确认不改原稿；RAG 上下文可包含 Research。"),
+            "模型管理与生成历史总览。日常写作 AI 在 Manuscript 场景内（选区浮条/右键润色·扩写·查一致性、段落旁续写），上下文自动组装明示；建议必须经就地 Diff 确认，未经确认不改原稿。"),
         "workbench" => ("Workbench 编辑工作台",
             "修订模式、批注线程、项目查找替换、检查中心与目标热力图。检查只报告，不自动改稿。"),
         "professional" => ("Professional 专业化",
@@ -3469,7 +3469,7 @@ mod tests {
         assert!(cause.contains("项目锁") && !next.is_empty());
         let diag = diagnostic_text("1.0.0", &root, None, "restic 未安装");
         assert!(diag.contains("可能原因") && diag.contains("下一步"));
-        assert!(changelog_latest().contains("v3.1.0"));
+        assert!(changelog_latest().contains("v3.2.0"));
         let _ = std::fs::remove_dir_all(&root);
     }
 

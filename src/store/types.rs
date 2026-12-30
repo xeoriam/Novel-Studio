@@ -578,6 +578,10 @@ impl AiHistoryEntry {
             "qa" => "设定查询",
             "translate" => "逐段翻译",
             "deep-check" => "人物深检",
+            "scene-polish" => "场景内润色",
+            "scene-expand" => "场景内扩写",
+            "scene-consistency" => "场景内查一致性",
+            "scene-continue" => "段落旁续写",
             _ => "AI 生成",
         }
     }

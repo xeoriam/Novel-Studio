@@ -159,10 +159,17 @@ impl NovelStudio {
                         this.show_sel_rewrite = !this.show_sel_rewrite;
                         cx.notify();
                     })))
-                .child(btn(t, "goto-ai", "AI 润色 →", false).on_click(cx.listener(
+                .child(btn(t, "goto-ai", "AI 场景助手", false).on_click(cx.listener(
                     |this, _, _, cx| {
-                        this.module = Module::Ai;
-                        cx.notify();
+                        // v3.2: AI lives in the writing scene;
+                        // selection -> polish, else continuation.
+                        let range = this.body_zh.read(cx).selected_range();
+                        let action = if range.start < range.end {
+                            ai::SceneAction::Polish
+                        } else {
+                            ai::SceneAction::Continue
+                        };
+                        this.open_scene_ai(action, cx);
                     },
                 ))),
             );
@@ -306,6 +313,14 @@ impl NovelStudio {
         }
         if self.show_sel_rewrite {
             page = page.child(self.sel_rewrite_panel(t, cx));
+        }
+        // v3.2.0 scene-embedded AI: entry bar + in-place panel
+        // beside the manuscript (not the AI page).
+        if !self.focus_mode {
+            page = page.child(self.scene_ai_entry_bar(t, cx));
+        }
+        if self.scene_ai.is_some() {
+            page = page.child(self.scene_ai_panel(t, cx));
         }
         // v1.2.0 full-bleed paper stage (doc 5.2.0): the paper
         // fills the whole editor panel edge to edge; only the
