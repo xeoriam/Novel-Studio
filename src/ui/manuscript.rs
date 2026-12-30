@@ -64,6 +64,15 @@ impl NovelStudio {
                         cx.notify();
                     })),
                 )
+                .child(btn(t, "find-in-scene", format!("查找 {}", self.binding_for("find")), self.find_open).on_click(cx.listener(
+                    |this, _, window, cx| {
+                        if this.find_open {
+                            this.close_find(window, cx);
+                        } else {
+                            this.open_find("zh", window, cx);
+                        }
+                    },
+                )))
                 .child(btn(t, "focus-mode", format!("专注模式 {}", self.binding_for("focus")), false).on_click(cx.listener(
                     |this, _, _, cx| {
                         this.enter_focus();
@@ -352,6 +361,34 @@ impl NovelStudio {
                     .child(
                         div().h_full().w_full().flex().justify_center()
                             .px(px(space::S4))
+                            // v3.1.0 capture phase: right-click menu,
+                            // text-drag arming, Ctrl+F, auto-pair /
+                            // smart punctuation (IME passes through).
+                            .capture_any_mouse_down(cx.listener(
+                                |this, event: &MouseDownEvent, window, cx| {
+                                    if this.editor_capture_mouse_down(
+                                        "zh", event, window, cx)
+                                    {
+                                        cx.stop_propagation();
+                                        window.prevent_default();
+                                    }
+                                }))
+                            .capture_key_down(cx.listener(
+                                |this, event: &KeyDownEvent, window, cx| {
+                                    if this.editor_capture_key(
+                                        "zh", event, window, cx)
+                                    {
+                                        cx.stop_propagation();
+                                    }
+                                }))
+                            .on_mouse_move(cx.listener(
+                                |this, event: &MouseMoveEvent, _, cx| {
+                                    this.editor_mouse_move(event, cx);
+                                }))
+                            .on_mouse_up(MouseButton::Left, cx.listener(
+                                |this, event: &MouseUpEvent, window, cx| {
+                                    this.editor_mouse_up(event, window, cx);
+                                }))
                             .child(
                                 div().w_full().max_w(px(reading_w)).h_full()
                                     .pt(px(space::S4))
@@ -362,7 +399,9 @@ impl NovelStudio {
                                     })
                                     .child(Textarea::new(&self.body_zh).h_full()),
                             ),
-                    ),
+                    )
+                    .child(self.selection_toolbar(t, cx))
+                    .child(self.find_bar(t, "zh", cx)),
             )
             .child(self.smarttype_bar(t, cx));
         if self.writing.scriv_open {
@@ -434,12 +473,38 @@ impl NovelStudio {
                         .child(
                             div().h_full().w_full().flex().justify_center()
                                 .px(px(space::S4))
+                                .capture_any_mouse_down(cx.listener(
+                                    |this, event: &MouseDownEvent, window, cx| {
+                                        if this.editor_capture_mouse_down(
+                                            "en", event, window, cx)
+                                        {
+                                            cx.stop_propagation();
+                                            window.prevent_default();
+                                        }
+                                    }))
+                                .capture_key_down(cx.listener(
+                                    |this, event: &KeyDownEvent, window, cx| {
+                                        if this.editor_capture_key(
+                                            "en", event, window, cx)
+                                        {
+                                            cx.stop_propagation();
+                                        }
+                                    }))
+                                .on_mouse_move(cx.listener(
+                                    |this, event: &MouseMoveEvent, _, cx| {
+                                        this.editor_mouse_move(event, cx);
+                                    }))
+                                .on_mouse_up(MouseButton::Left, cx.listener(
+                                    |this, event: &MouseUpEvent, window, cx| {
+                                        this.editor_mouse_up(event, window, cx);
+                                    }))
                                 .child(
                                     div().w_full().max_w(px(reading_w)).h_full()
                                         .pt(px(space::S4))
                                         .child(Textarea::new(&self.body_en).h_full()),
                                 ),
-                        ),
+                        )
+                        .child(self.find_bar(t, "en", cx)),
                 );
             page = page.child(
                 div()

@@ -144,6 +144,7 @@ impl NovelStudio {
             let active = self.active_tab == Some(i);
             let kind = tab.kind.clone();
             let pinned = tab.pinned;
+            let (ctx_id, ctx_title) = (i.to_string(), tab.title.clone());
             bar = bar.child(
                 div()
                     .id(SharedString::from(format!("tab-{i}")))
@@ -158,6 +159,13 @@ impl NovelStudio {
                     .border_1()
                     .border_color(if active { t.border } else { t.bg_sidebar })
                     .hover(|s| s.bg(t.bg_hover))
+                    .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                        cx.stop_propagation();
+                        this.open_context_menu(ObjectKind::Tab, MenuTarget {
+                            id: ctx_id.clone(), chapter_id: String::new(),
+                            title: ctx_title.clone(), lang: "zh".into(),
+                        }, event.position, window, cx);
+                    }))
                     .on_drag(
                         TabDrag { index: i, title: tab.title.clone() },
                         |drag: &TabDrag, _, _, cx| cx.new(|_| drag.clone()),

@@ -147,6 +147,8 @@ impl NovelStudio {
                     for (si_off, sc) in sc_slice.iter().enumerate() {
                         let si = sc_win.start + si_off;
                         let (cid, sid, title) = (ch.id.clone(), sc.id.clone(), sc.title.clone());
+                        let (ctx_cid, ctx_sid, ctx_title) =
+                            (ch.id.clone(), sc.id.clone(), sc.title.clone());
                         let words = count_words(&p.read_scene_body(&sc.id, "zh"));
                         tree = tree.child(
                             div()
@@ -162,6 +164,13 @@ impl NovelStudio {
                                 .border_color(t.border)
                                 .cursor_pointer()
                                 .hover(|s| s.bg(t.bg_hover))
+                                .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                    cx.stop_propagation();
+                                    this.open_context_menu(ObjectKind::PlotCard, MenuTarget {
+                                        id: ctx_sid.clone(), chapter_id: ctx_cid.clone(),
+                                        title: ctx_title.clone(), lang: "zh".into(),
+                                    }, event.position, window, cx);
+                                }))
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.module = Module::Manuscript;
                                     this.open_scene(cid.clone(), sid.clone(), title.clone(), window, cx);
@@ -244,6 +253,8 @@ impl NovelStudio {
                         let (drop_chapter, drop_index) = (ch.id.clone(), si);
                         let hover_id = sc.id.clone();
                         let hover_id2 = sc.id.clone();
+                        let (ctx_cid, ctx_sid, ctx_title) =
+                            (ch.id.clone(), sc.id.clone(), sc.title.clone());
                         col = col.child(
                             card(t)
                                 .id(SharedString::from(format!("plot-card-{}", sc.id)))
@@ -272,6 +283,13 @@ impl NovelStudio {
                                     }
                                     this.drag_hover_scene = None;
                                     cx.notify();
+                                }))
+                                .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                    cx.stop_propagation();
+                                    this.open_context_menu(ObjectKind::PlotCard, MenuTarget {
+                                        id: ctx_sid.clone(), chapter_id: ctx_cid.clone(),
+                                        title: ctx_title.clone(), lang: "zh".into(),
+                                    }, event.position, window, cx);
                                 }))
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.module = Module::Manuscript;

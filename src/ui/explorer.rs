@@ -115,6 +115,7 @@ impl NovelStudio {
                 let ch_id_down = ch.id.clone();
                 let ch_id_del = ch.id.clone();
                 let ch_id_add = ch.id.clone();
+                let (ch_ctx_id, ch_ctx_title) = (ch.id.clone(), ch.title.clone());
                 list = list.child(
                     div()
                         .flex()
@@ -122,6 +123,13 @@ impl NovelStudio {
                         .gap(px(space::S1))
                         .px(px(space::S2))
                         .pt(px(space::S2))
+                        .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.open_context_menu(ObjectKind::Chapter, MenuTarget {
+                                id: ch_ctx_id.clone(), chapter_id: String::new(),
+                                title: ch_ctx_title.clone(), lang: "zh".into(),
+                            }, event.position, window, cx);
+                        }))
                         .child(
                             div()
                                 .flex_1()
@@ -212,6 +220,8 @@ impl NovelStudio {
                     let (cid, sid, title) = (ch_id.clone(), sc.id.clone(), sc.title.clone());
                     let (cid2, sid2) = (ch_id.clone(), sc.id.clone());
                     let sid_del = sc.id.clone();
+                    let (sc_ctx_cid, sc_ctx_sid, sc_ctx_title) =
+                        (ch_id.clone(), sc.id.clone(), sc.title.clone());
                     list = list.child(
                         div()
                             .id(SharedString::from(format!("scene-{}", sc.id)))
@@ -225,6 +235,13 @@ impl NovelStudio {
                             .cursor_pointer()
                             .when(active, |d| d.bg(t.bg_hover))
                             .hover(|s| s.bg(t.bg_hover))
+                            .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                cx.stop_propagation();
+                                this.open_context_menu(ObjectKind::Scene, MenuTarget {
+                                    id: sc_ctx_sid.clone(), chapter_id: sc_ctx_cid.clone(),
+                                    title: sc_ctx_title.clone(), lang: "zh".into(),
+                                }, event.position, window, cx);
+                            }))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.module = Module::Manuscript;
                                 this.open_scene(
@@ -357,6 +374,7 @@ impl NovelStudio {
             for c in c_slice {
                 let active = self.sel_character.as_deref() == Some(c.id.as_str());
                 let id = c.id.clone();
+                let (ctx_id, ctx_title) = (c.id.clone(), c.name.clone());
                 list = list.child(
                     div()
                         .id(SharedString::from(format!("char-{}", c.id)))
@@ -366,6 +384,13 @@ impl NovelStudio {
                         .cursor_pointer()
                         .when(active, |d| d.bg(t.bg_hover))
                         .hover(|s| s.bg(t.bg_hover))
+                        .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.open_context_menu(ObjectKind::Character, MenuTarget {
+                                id: ctx_id.clone(), chapter_id: String::new(),
+                                title: ctx_title.clone(), lang: "zh".into(),
+                            }, event.position, window, cx);
+                        }))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.open_character(id.clone(), window, cx);
                             cx.notify();
@@ -435,6 +460,7 @@ impl NovelStudio {
                 }
                 let active = self.sel_world.as_deref() == Some(e.id.as_str());
                 let id = e.id.clone();
+                let (ctx_id, ctx_title) = (e.id.clone(), e.title.clone());
                 let status_color = match e.status.as_str() {
                     "Confirmed" => t.green,
                     "Conflicted" => t.red,
@@ -453,6 +479,13 @@ impl NovelStudio {
                         .cursor_pointer()
                         .when(active, |d| d.bg(t.bg_hover))
                         .hover(|s| s.bg(t.bg_hover))
+                        .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.open_context_menu(ObjectKind::WorldEntry, MenuTarget {
+                                id: ctx_id.clone(), chapter_id: String::new(),
+                                title: ctx_title.clone(), lang: "zh".into(),
+                            }, event.position, window, cx);
+                        }))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.open_world(id.clone(), window, cx);
                             cx.notify();
@@ -524,6 +557,7 @@ impl NovelStudio {
             for e in e_slice {
                 let active = self.sel_event.as_deref() == Some(e.id.as_str());
                 let id = e.id.clone();
+                let (ctx_id, ctx_title) = (e.id.clone(), e.title.clone());
                 list = list.child(
                     div()
                         .id(SharedString::from(format!("evt-{}", e.id)))
@@ -533,6 +567,13 @@ impl NovelStudio {
                         .cursor_pointer()
                         .when(active, |d| d.bg(t.bg_hover))
                         .hover(|s| s.bg(t.bg_hover))
+                        .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.open_context_menu(ObjectKind::TimelineEvent, MenuTarget {
+                                id: ctx_id.clone(), chapter_id: String::new(),
+                                title: ctx_title.clone(), lang: "zh".into(),
+                            }, event.position, window, cx);
+                        }))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.open_event(id.clone(), window, cx);
                             cx.notify();

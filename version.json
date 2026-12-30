@@ -1,6 +1,6 @@
 {
-  "notes": "字体与现代视觉地基：舒适档默认字号、标准纹理；自动更新提醒只提醒不自动安装。",
-  "sha256": "5efe0894d48c70e1fd3a25701ff70c4f86f9555254dab21f07878344214bd5d2",
+  "notes": "右键菜单与文字编辑：全对象右键/选区浮条/Ctrl+F/拖拽文本/自动配对智能标点；自动更新提醒只提醒不自动安装。",
+  "sha256": "931ced61ce526c0a6f196b0f6cc6aa054578ae34f41f105b3636a0079defd835",
   "url": "https://github.com/xeoriam/Novel-Studio/releases",
-  "version": "3.0.0"
+  "version": "3.1.0"
 }

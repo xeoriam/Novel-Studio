@@ -8,6 +8,7 @@ pub fn default_keybindings() -> Vec<(&'static str, &'static str, &'static str)> 
     vec![
         ("palette", "命令面板", "ctrl+k"),
         ("search", "项目搜索", "ctrl+p"),
+        ("find", "当前场景查找", "ctrl+f"),
         ("save", "保存快照", "ctrl+s"),
         ("focus", "专注模式", "ctrl+shift+f"),
         ("explorer", "显示/隐藏 Explorer", "ctrl+b"),

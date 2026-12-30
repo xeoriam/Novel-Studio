@@ -318,8 +318,16 @@ impl NovelStudio {
             let id3 = item.id.clone();
             let id4 = item.id.clone();
             let selected = self.sup.research_sel.as_deref() == Some(item.id.as_str());
+            let (ctx_id, ctx_title) = (item.id.clone(), item.title.clone());
             panel = panel.child(
                 div().flex().items_center().gap(px(space::S2))
+                    .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                        cx.stop_propagation();
+                        this.open_context_menu(ObjectKind::ResearchItem, MenuTarget {
+                            id: ctx_id.clone(), chapter_id: String::new(),
+                            title: ctx_title.clone(), lang: "zh".into(),
+                        }, event.position, window, cx);
+                    }))
                     .child(btn(t, SharedString::from(format!("res-sel-{id}")),
                         format!("[{}] {}{}", item.kind, item.title,
                             if item.compile_include { " · 已加入编译" } else { "" }),
@@ -686,11 +694,19 @@ impl NovelStudio {
         for (tag, count) in crate::canvas::tag_database(&cards) {
             let active = self.sup.mat_tag.as_deref() == Some(tag.as_str());
             let tag2 = tag.clone();
+            let (ctx_id, ctx_title) = (tag.clone(), format!("#{tag}"));
             tag_row = tag_row.child(btn(t,
                 SharedString::from(format!("mat-tag-{tag}")),
                 format!("#{tag} · {count}"), active)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.sup.mat_tag = Some(tag2.clone()); cx.notify();
+                }))
+                .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.open_context_menu(ObjectKind::Tag, MenuTarget {
+                        id: ctx_id.clone(), chapter_id: String::new(),
+                        title: ctx_title.clone(), lang: "zh".into(),
+                    }, event.position, window, cx);
                 })));
         }
         panel = panel.child(tag_row);
@@ -743,6 +759,13 @@ impl NovelStudio {
             .child(sup_muted(t, "拖卡片移动（位置自动保存）· 拖空白平移 · 滚轮缩放".into())));
         let mut canvas = div().id("material-canvas").relative().h(px(460.0))
             .overflow_hidden().rounded(px(radius::MD)).bg(t.bg_app).cursor_grab()
+            .on_mouse_down(MouseButton::Right, cx.listener(
+                |this, event: &MouseDownEvent, window, cx| {
+                    this.open_context_menu(ObjectKind::CanvasBlank, MenuTarget {
+                        title: "素材画布".into(), lang: "zh".into(),
+                        ..Default::default()
+                    }, event.position, window, cx);
+                }))
             .on_mouse_down(MouseButton::Left, cx.listener(
                 |this, event: &MouseDownEvent, _, cx| {
                     this.sup.mat_pan_last = Some((

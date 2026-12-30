@@ -408,6 +408,16 @@ pub(crate) struct NovelStudio {
     pub(crate) density: crate::v2::Density,
     /// v3.0.0 texture strength (layout.json `texture`).
     pub(crate) texture: crate::v3::TextureLevel,
+    /// v3.1.0 context menu / in-scene find / text drag /
+    /// typing assists (layout.json `auto_pair`/`smart_punct`).
+    pub(crate) context_menu: Option<ContextMenuState>,
+    pub(crate) find_open: bool,
+    pub(crate) find_lang: String,
+    pub(crate) find_current: Option<usize>,
+    pub(crate) find_input: Entity<InputState>,
+    pub(crate) text_drag: Option<TextDragState>,
+    pub(crate) auto_pair: bool,
+    pub(crate) smart_punct: bool,
     pub(crate) view_memory: crate::v2::ViewMemory,
     pub(crate) dismissed_hints: std::collections::HashSet<String>,
     pub(crate) exported_once: bool,
@@ -615,6 +625,7 @@ impl NovelStudio {
         let export_filter_label = make_input(window, cx, "标签过滤，如 送审（逗号分隔，空=全部）");
         let ai_instruction = make_input(window, cx, "AI 修改要求，如：润色语言，保留原意");
         let palette_input = make_input(window, cx, "搜索命令 / 章节 / 人物 / 设定…");
+        let find_input = make_input(window, cx, "在当前场景查找…（Enter 下一个）");
         let chapter_title = make_input(window, cx, "章节标题");
         let meta_name = make_input(window, cx, "项目名称");
         let meta_desc = make_input(window, cx, "项目简介");
@@ -788,6 +799,18 @@ impl NovelStudio {
             }),
         );
 
+        // v3.1.0 in-scene find: typing re-counts and selects
+        // the first match from the caret (focus stays in the
+        // find input; Enter/Shift+Enter step through).
+        subs.push(cx.subscribe(&find_input, |this, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) && this.find_open {
+                this.find_current = None;
+                if !this.find_matches_now(cx).is_empty() {
+                    this.find_jump(1, cx);
+                }
+                cx.notify();
+            }
+        }));
         subs.push(cx.subscribe(&outliner_filter, |_, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
@@ -1002,6 +1025,14 @@ impl NovelStudio {
             ),
             density: crate::v2::Density::from_id(&layout_cfg.density),
             texture: crate::v3::TextureLevel::from_id(&layout_cfg.texture),
+            context_menu: None,
+            find_open: false,
+            find_lang: "zh".to_string(),
+            find_current: None,
+            find_input,
+            text_drag: None,
+            auto_pair: layout_cfg.auto_pair,
+            smart_punct: layout_cfg.smart_punct,
             view_memory: layout_cfg.view_memory.clone(),
             dismissed_hints: layout_cfg.dismissed_hints.iter().cloned().collect(),
             exported_once: layout_cfg.exported_once,
@@ -1908,6 +1939,8 @@ impl NovelStudio {
         cfg.appearance = self.appearance.id().into();
         cfg.density = self.density.id().into();
         cfg.texture = self.texture.id().into();
+        cfg.auto_pair = self.auto_pair;
+        cfg.smart_punct = self.smart_punct;
         cfg.view_memory = self.view_memory.clone();
         cfg.dismissed_hints = self.dismissed_hints.iter().cloned().collect();
         cfg.exported_once = self.exported_once;
@@ -2131,9 +2164,38 @@ impl Render for NovelStudio {
                 .text_color(t.text_primary)
                 .font_family(font::UI_CJK)
                 .track_focus(&self.focus)
+                .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                    // v3.1.0: context-menu keyboard control and
+                    // in-scene find Enter/Esc, capture phase so
+                    // the editor does not also consume them.
+                    if this.context_menu.is_some()
+                        && this.context_menu_key(&event.keystroke.key, window, cx)
+                    {
+                        cx.stop_propagation();
+                        return;
+                    }
+                    if this.find_open
+                        && this.find_input.read(cx).focus_handle(cx).is_focused(window)
+                    {
+                        match event.keystroke.key.as_str() {
+                            "enter" => {
+                                let dir = if event.keystroke.modifiers.shift { -1 } else { 1 };
+                                this.find_jump(dir, cx);
+                                cx.stop_propagation();
+                            }
+                            "escape" => {
+                                this.close_find(window, cx);
+                                cx.stop_propagation();
+                            }
+                            _ => {}
+                        }
+                    }
+                }))
                 .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                     let ks = &event.keystroke;
-                    if ks.key == "escape"
+                    if this.context_menu.is_some() || this.find_open {
+                        // Esc already handled in capture phase.
+                    } else if ks.key == "escape"
                         || pressed_binding(ks) == this.binding_for("focus")
                     {
                         this.focus_mode = false;
@@ -2164,7 +2226,8 @@ impl Render for NovelStudio {
                 } else {
                     self.view_manuscript(&t, cx).into_any_element()
                 })
-                .child(self.restore_overlay(&t, cx));
+                .child(self.restore_overlay(&t, cx))
+                .child(self.context_menu_overlay(&t, cx));
         }
 
         let mut main_row = div()
@@ -2229,6 +2292,33 @@ impl Render for NovelStudio {
             .text_size(px(crate::theme::scaled_text(text_size::BASE)))
             .font_family(font::UI_CJK)
             .track_focus(&self.focus)
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                    // v3.1.0: context-menu keyboard control and
+                    // in-scene find Enter/Esc, capture phase so
+                    // the editor does not also consume them.
+                    if this.context_menu.is_some()
+                        && this.context_menu_key(&event.keystroke.key, window, cx)
+                    {
+                        cx.stop_propagation();
+                        return;
+                    }
+                    if this.find_open
+                        && this.find_input.read(cx).focus_handle(cx).is_focused(window)
+                    {
+                        match event.keystroke.key.as_str() {
+                            "enter" => {
+                                let dir = if event.keystroke.modifiers.shift { -1 } else { 1 };
+                                this.find_jump(dir, cx);
+                                cx.stop_propagation();
+                            }
+                            "escape" => {
+                                this.close_find(window, cx);
+                                cx.stop_propagation();
+                            }
+                            _ => {}
+                        }
+                    }
+                }))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 let ks = &event.keystroke;
                 let pressed = pressed_binding(ks);
@@ -2265,6 +2355,11 @@ impl Render for NovelStudio {
                 } else if pressed == this.binding_for("help") {
                     this.help_open = !this.help_open;
                     cx.notify();
+                } else if pressed == this.binding_for("find") {
+                    // v3.1.0 in-scene find (editor capture also
+                    // handles it; this covers other pages).
+                    this.module = Module::Manuscript;
+                    this.open_find("zh", window, cx);
                 } else if !this.palette_open && !this.help_open
                     && matches!(this.module,
                         Module::Characters | Module::World | Module::Plot)
@@ -2312,6 +2407,8 @@ impl Render for NovelStudio {
                         cx.notify();
                     }
                 } else if ks.key == "escape" {
+                    this.context_menu = None;
+                    this.find_open = false;
                     this.palette_open = false;
                     this.help_open = false;
                     this.confirm_delete = None;
@@ -2386,7 +2483,12 @@ impl Render for NovelStudio {
             }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
+                cx.listener(|this, event: &MouseUpEvent, window, cx| {
+                    // v3.1.0: text drag released outside the
+                    // editor still lands (no-op if already done).
+                    if this.text_drag.is_some() {
+                        this.editor_mouse_up(event, window, cx);
+                    }
                     if this.writing.split_dragging {
                         this.writing.split_dragging = false;
                         this.persist_layout();
@@ -2420,6 +2522,7 @@ impl Render for NovelStudio {
             .child(self.lock_overlay(&t, cx))
             .child(self.confirm_overlay(&t, cx))
             .child(self.restore_overlay(&t, cx))
+            .child(self.context_menu_overlay(&t, cx))
     }
 }
 

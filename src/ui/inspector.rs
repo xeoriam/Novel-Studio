@@ -389,6 +389,11 @@ impl NovelStudio {
             ("撤销 / 重做（编辑器内）", "ctrl+z / ctrl+shift+z"),
             ("导航后退 / 前进", "alt+← / alt+→"),
             ("快速打开（@人物 #设定 /命令）", "ctrl+p"),
+            ("当前场景查找（就地浮层）", "ctrl+f"),
+            ("右键菜单（全对象）", "右键 · ↑↓ 选择 · Enter 执行 · Esc 关闭"),
+            ("多光标 / 列选（正文）", "Alt+点击加光标 · Alt+Shift 拖拽列选"),
+            ("拖拽选中文字", "选区内拖动移动 · Ctrl 拖动复制"),
+            ("选区浮条", "选中正文后浮现（格式 / AI / 批注）"),
         ] {
             panel = panel.child(
                 div().flex().justify_between()
@@ -420,17 +425,14 @@ impl NovelStudio {
         if !self.palette_open {
             return div().into_any_element();
         }
-        let commands: Vec<(&str, Module)> = vec![
-            ("打开 Dashboard", Module::Dashboard),
-            ("打开 Manuscript 正文", Module::Manuscript),
-            ("打开 Characters 人物", Module::Characters),
-            ("打开 World 世界观", Module::World),
-            ("打开 Plot 情节看板", Module::Plot),
-            ("打开 Timeline 时间线", Module::Timeline),
-            ("打开 Knowledge 知识库", Module::Knowledge),
-            ("打开 AI Assistant", Module::Ai),
-            ("打开 Settings 设置", Module::Settings),
-        ];
+        // v3.1.0: palette reads the same command registry as
+        // the context menus (labels/shortcuts同源).
+        let query0 = self.palette_input.read(cx).value().to_string();
+        let commands: Vec<(&'static str, &'static str, &'static str)> =
+            crate::commands::palette_commands(&query0)
+                .into_iter()
+                .map(|s| (s.id, s.label, s.shortcut))
+                .collect();
         let mut panel = div()
             .w(px(560.0))
             .max_h(px(480.0))
@@ -466,23 +468,35 @@ impl NovelStudio {
                 );
             }
         }
-        for (label, module) in commands {
+        for (cmd_id, label, shortcut) in commands {
             panel = panel.child(
                 div()
-                    .id(SharedString::from(format!("cmd-{label}")))
+                    .id(SharedString::from(format!("cmd-{cmd_id}")))
+                    .flex()
+                    .items_center()
+                    .gap(px(space::S2))
                     .px(px(space::S2))
                     .py(px(space::S1))
                     .rounded(px(radius::SM))
                     .cursor_pointer()
                     .hover(|s| s.bg(t.bg_hover))
-                    .text_size(px(crate::theme::scaled_text(text_size::BASE)))
-                    .text_color(t.text_primary)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.module = module;
+                    .on_click(cx.listener(move |this, _, window, cx| {
                         this.palette_open = false;
+                        this.run_palette_command(cmd_id, window, cx);
                         cx.notify();
                     }))
-                    .child(label),
+                    .child(
+                        div().flex_1()
+                            .text_size(px(crate::theme::scaled_text(text_size::BASE)))
+                            .text_color(t.text_primary)
+                            .child(label),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(crate::theme::scaled_text(text_size::XS)))
+                            .text_color(t.text_muted)
+                            .child(shortcut),
+                    ),
             );
         }
         // v0.8.1 R-35 quick open: fuzzy scene/character/world +
@@ -709,6 +723,7 @@ impl NovelStudio {
             "world" => "删除此设定条目？将移入回收站，可恢复。",
             "event" => "删除此时间线事件？",
             "term" => "删除此术语？",
+            "research" => "删除此 Research 条目？将移入回收站，可恢复。",
             _ => "确认删除？",
         };
         div()
@@ -788,6 +803,14 @@ impl NovelStudio {
                                                     "event" => {
                                                         let _ = p.delete_timeline_event(&id);
                                                         this.sel_event = None;
+                                                    }
+                                                    "research" => {
+                                                        let _ = p.delete_research_item(&id);
+                                                        if this.sup.research_sel.as_deref()
+                                                            == Some(id.as_str())
+                                                        {
+                                                            this.sup.research_sel = None;
+                                                        }
                                                     }
                                                     "term" => {
                                                         let _ = p.delete_term(&id);

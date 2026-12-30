@@ -412,6 +412,13 @@ pub struct LayoutConfig {
     /// configs migrate keeping paper/lamp/sound/font/density.
     #[serde(default)]
     pub texture: String,
+    /// v3.1.0 editor assists: auto-pair brackets/quotes and
+    /// smart punctuation. Optional fields; absent = on (the
+    /// recommended default), zero schema change.
+    #[serde(default = "default_true")]
+    pub auto_pair: bool,
+    #[serde(default = "default_true")]
+    pub smart_punct: bool,
 }
 fn default_theme() -> String { "auto".into() }
 fn default_true() -> bool { true }
@@ -453,7 +460,8 @@ impl Default for LayoutConfig {
                restructured_once: false, update_auto_check: true,
                update_url: String::new(),
                update_dismissed_version: String::new(),
-               texture: String::new() }
+               texture: String::new(),
+               auto_pair: true, smart_punct: true }
     }
 }
 impl LayoutConfig {

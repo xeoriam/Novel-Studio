@@ -8,6 +8,7 @@ pub(crate) mod app;
 pub(crate) mod characters;
 pub(crate) mod checks_panel;
 pub(crate) mod components;
+pub(crate) mod context_menu;
 pub(crate) mod dashboard;
 pub(crate) mod explorer;
 pub(crate) mod graph_view;
@@ -32,6 +33,8 @@ pub(crate) use app::{
     BinderDrag, DragKind, EventDrag, Module, NovelStudio, SceneDrag, SelSuggestion, Tab, TabDrag, TabKind,
     make_input, make_textarea,
 };
+pub(crate) use context_menu::{ContextMenuState, MenuTarget, TextDragState};
+pub(crate) use crate::commands::ObjectKind;
 #[allow(unused_imports)]
 pub(crate) use components::{btn, card, empty_state, field_label, fold_header, lucide, page_header, pager, pressed_binding, section_title};
 pub(crate) use graph_view::{GraphViewState, chip_keys, graph_state_with_positions};

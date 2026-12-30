@@ -11,6 +11,49 @@
    无头环境测不了，**任何自动化绿灯都不等于这一层通过**（v0.5.0 教训：
    Xvfb 冒烟只验了进程不崩，没验窗口显示，Wayland 特性缺失漏到了用户真机）。
 
+## v3.1.0（右键菜单与文字编辑，2026-12-30）
+
+工程指导 docs/V3.1.0-工程指导.md。Textarea 探针
+（gpui-base 1.1.0 依赖源码实测）：多光标/列选引擎
+内置（Alt+点击加光标、Alt+Shift 拖拽列选，Linux
+另支持 Ctrl+Alt）、is_composing 可观测 IME 组词、
+index_for_mouse_position 鼠标转偏移、auto_close 仅
+Editor 模式（Textarea 无效，配对走应用层）、无拖拽
+选中文本行为（应用层实现）、range_to_bounds 为窗口
+坐标且无父容器换算回调（浮条精确跟随降级）。
+
+落地：命令注册表 src/commands.rs 同源右键/命令
+面板/速查/浮条/工具栏；全对象右键（正文/场景/
+章节/人物/世界观条目/情节卡/素材卡/时间线事件/
+标签/Research/空白画布/标签页）5–9 动作、分组、
+删除置底标红走确认框、快捷键提示、Esc/点外关闭、
+↑↓+Enter、钳制不溢出；正文 AI 组占位接现有选区
+改写 Diff Review（v3.2 深化）；选区浮条（顶部
+居中）；Ctrl+F 当前场景查找（计数/循环跳转/当前
+匹配选中）；拖拽文本移动/Ctrl 复制；自动配对+
+智能标点可关（layout 可选字段、组词让路）。
+
+降级（如实）：浮条不精确跟随选区；Ctrl+F 无全匹配
+装饰高亮；格式标记不真隐形（语义样式已有，
+Textarea 无高亮注入面）；拖拽无插入点竖线、跨场景/
+跨语言未做；多光标/列选只明示手势。
+
+验证（本机实跑 2026-12-30）：cargo test 268 passed /
+8 ignored（v3.0 基线 262 + commands 注册表/菜单/查找/
+配对/拖拽逻辑 6）；release 构建 --version 输出
+novel-studio 3.1.0；cargo tree gpui_platform 含
+wayland,x11；scripts/ci-checks.sh 30 passed 0 failed；
+scripts/smoke.sh 19 passed 0 failed（Xvfb 进程存活+
+示例落盘，不证明 Wayland 窗口/IME/拖拽手感）；
+scripts/bench.sh exit 0；--contrast-audit 288 对
+未过 0；--doctor 无严重问题（4 项环境警告）；
+临时 HOME 解压预编译包 install→--version→--doctor→
+uninstall 实测见 RELEASE-v3.1.0.md。
+
+待真机：各对象右键逐项执行、菜单键盘导航/溢出、
+浮条出现/定位、Ctrl+F 跳转滚动、拖拽手感、fcitx5
+组词期配对让路、多光标/列选手感、只读实例拒写。
+
 ## v3.0.0 字体与现代视觉地基
 
 工程指导 docs/V3.0.0-工程指导.md；默认舒适档字体、标准纹理

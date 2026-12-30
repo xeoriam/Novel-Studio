@@ -86,11 +86,19 @@ impl NovelStudio {
             let (ev_slice, ev_win) = crate::paging::page_slice(&all_events, ev_page, 20);
             for e in ev_slice {
                 let id = e.id.clone();
+                let (ctx_id, ctx_title) = (e.id.clone(), e.title.clone());
                 page = page.child(
                     card(t)
                         .id(SharedString::from(format!("evt-card-{}", e.id)))
                         .cursor_pointer()
                         .hover(|s| s.bg(t.bg_hover))
+                        .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.open_context_menu(ObjectKind::TimelineEvent, MenuTarget {
+                                id: ctx_id.clone(), chapter_id: String::new(),
+                                title: ctx_title.clone(), lang: "zh".into(),
+                            }, event.position, window, cx);
+                        }))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.open_event(id.clone(), window, cx);
                             cx.notify();

@@ -67,6 +67,36 @@ impl NovelStudio {
                         "材质分工：纸=内容，木/现代深色材质=容器（木纹点缀），哑光金属=结构件，墨=文字。默认舒适档字体、标准纹理；旧配置自动迁移、纸/灯/音/字号偏好不丢。")),
             );
         }
+        // v3.1.0 editing assists: auto-pair / smart punctuation
+        // (layout.json optional fields, default on; IME
+        // composition always passes through).
+        page = page.child(
+            card(t).child(section_title(t, "编辑 Editing · 右键与文字编辑"))
+                .child(div().flex().flex_wrap().gap(px(space::S2))
+                    .child(btn(t, "auto-pair-toggle",
+                        format!("自动配对括号引号：{}", if self.auto_pair { "开" } else { "关" }),
+                        self.auto_pair)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.auto_pair = !this.auto_pair;
+                        this.status_msg = format!("自动配对：{}",
+                            if this.auto_pair { "开" } else { "关" });
+                        this.persist_layout();
+                        cx.notify();
+                    })))
+                    .child(btn(t, "smart-punct-toggle",
+                        format!("智能标点：{}", if self.smart_punct { "开" } else { "关" }),
+                        self.smart_punct)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.smart_punct = !this.smart_punct;
+                        this.status_msg = format!("智能标点：{}",
+                            if this.smart_punct { "开" } else { "关" });
+                        this.persist_layout();
+                        cx.notify();
+                    }))))
+                .child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
+                    .text_color(t.text_muted).child(
+                    "正文/场景/人物/设定/情节/素材/时间线/标签/Research/画布均可右键（↑↓+Enter 或点击，Esc 关闭）；选中正文浮现选区浮条；Ctrl+F 当前场景查找；Alt+点击多光标、Alt+Shift 拖拽列选；选区内拖动移动文字、Ctrl 拖动复制。输入法组词期配对/智能标点自动让路。")),
+        );
         // v1.1.0 Studio parameter panel (Nocturne Desk)
         page = page.child(self.studio_panel(t, cx));
         page = page.child(fold_header(t, cx, "settings:safety",

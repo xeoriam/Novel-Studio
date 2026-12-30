@@ -42,6 +42,7 @@ impl NovelStudio {
                 let mut row = div().flex().gap(px(space::S3));
                 for c in chunk {
                     let id = c.id.clone();
+                    let (ctx_id, ctx_title) = (c.id.clone(), c.name.clone());
                     let appearances = p.character_appearances(&c.name);
                     row = row.child(
                         card(t)
@@ -49,6 +50,13 @@ impl NovelStudio {
                             .id(SharedString::from(format!("char-card-{}", c.id)))
                             .cursor_pointer()
                             .hover(|s| s.bg(t.bg_hover))
+                            .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                cx.stop_propagation();
+                                this.open_context_menu(ObjectKind::Character, MenuTarget {
+                                    id: ctx_id.clone(), chapter_id: String::new(),
+                                    title: ctx_title.clone(), lang: "zh".into(),
+                                }, event.position, window, cx);
+                            }))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.open_character(id.clone(), window, cx);
                                 cx.notify();
