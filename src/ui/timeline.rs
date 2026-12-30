@@ -29,8 +29,11 @@ impl NovelStudio {
                 div()
                     .text_size(px(crate::theme::scaled_text(text_size::SM)))
                     .text_color(t.text_muted)
-                    .child("按故事内时间检查事件顺序；冲突只报告，不自动改。"),
+                    .child("按故事内时间检查事件顺序；冲突只报告，不自动改。右键事件卡或详情区按钮可做 AI 时间线检查（报告优先）。"),
             );
+        if self.struct_ai_open_for(Module::Timeline) {
+            page = page.child(self.struct_ai_panel_for(Module::Timeline, t, cx));
+        }
         // conflict check (report-only) + per-character lanes
         if let Some(p) = &self.project {
             let raw_issues: Vec<CheckIssue> = p.timeline_issues().iter()
@@ -143,6 +146,14 @@ impl NovelStudio {
             }
         }
         if self.sel_event.is_some() {
+            let ai_eid = self.sel_event.clone().unwrap_or_default();
+            page = page.child(
+                btn(t, "evt-ai-check", "AI 时间线检查（顺序/时长/人物地点）", false)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.open_struct_ai(
+                            ai::StructAction::TimelineCheck, "event", &ai_eid.clone(), cx);
+                    })),
+            );
             page = page.child(
                 card(t)
                     .child(section_title(t, "事件详情（自动保存）"))

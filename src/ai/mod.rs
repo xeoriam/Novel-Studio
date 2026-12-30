@@ -15,6 +15,7 @@ pub(crate) mod rag;
 pub(crate) mod recall;
 pub(crate) mod rewrite;
 pub(crate) mod scene;
+pub(crate) mod structure;
 pub(crate) mod synonyms;
 
 #[allow(unused_imports)]
@@ -33,5 +34,6 @@ pub use recall::*;
 #[allow(unused_imports)]
 pub use rewrite::*;
 pub use scene::*;
+pub use structure::*;
 #[allow(unused_imports)]
 pub use synonyms::*;

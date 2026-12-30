@@ -89,6 +89,12 @@ pub enum ContextKind {
     Term,
     PreviousScene,
     Citation,
+    // v3.3.0 structure-scene kinds (same item/panel mechanism).
+    Relation,
+    PlotScene,
+    Beat,
+    Event,
+    Material,
 }
 
 impl ContextKind {
@@ -100,6 +106,11 @@ impl ContextKind {
             Self::Term => "术语",
             Self::PreviousScene => "前文",
             Self::Citation => "检索引用",
+            Self::Relation => "人物关系",
+            Self::PlotScene => "情节场景",
+            Self::Beat => "节拍",
+            Self::Event => "时间线事件",
+            Self::Material => "素材",
         }
     }
     /// Minimum AI read scope this item needs (R-30). Scene meta
@@ -113,7 +124,7 @@ impl ContextKind {
     }
 }
 
-fn scope_rank(s: AiReadScope) -> u8 {
+pub(crate) fn scope_rank(s: AiReadScope) -> u8 {
     match s {
         AiReadScope::Selection => 0,
         AiReadScope::Scene => 1,

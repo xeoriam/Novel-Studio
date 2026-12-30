@@ -352,6 +352,25 @@ impl NovelStudio {
                     self.open_scene_ai(action, cx);
                 }
             }
+            "ai-char-check" | "ai-plot-check" | "ai-material-summary"
+            | "ai-world-check" | "ai-timeline-check" => {
+                // v3.3.0: structure AI opens on the object's own
+                // page; PlotCard targets the scene card here
+                // (Beat cards enter from the Beat editor button).
+                if let Some(action) = ai::StructAction::from_command(id) {
+                    let object_kind = match kind {
+                        ObjectKind::Character => "character",
+                        ObjectKind::PlotCard => "scene",
+                        ObjectKind::MaterialCard | ObjectKind::ResearchItem => "material",
+                        ObjectKind::WorldEntry => "world",
+                        ObjectKind::TimelineEvent => "event",
+                        _ => "",
+                    };
+                    if !object_kind.is_empty() {
+                        self.open_struct_ai(action, object_kind, &target.id.clone(), cx);
+                    }
+                }
+            }
             "annotate" => {
                 self.module = Module::Manuscript;
                 self.show_annotations = true;

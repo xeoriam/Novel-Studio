@@ -227,6 +227,11 @@ impl NovelStudio {
                         s.phase = SceneAiPhase::Confirm;
                     }
                 }
+                if job.kind.starts_with("struct-") {
+                    if let Some(s) = &mut self.struct_ai {
+                        s.phase = SceneAiPhase::Confirm;
+                    }
+                }
                 self.status_msg = if e.contains("已取消") {
                     "生成已取消，原稿未改动".into()
                 } else {
@@ -242,7 +247,8 @@ impl NovelStudio {
             || job.kind == "scene-expand"
         {
             ai::parse_scene_rewrite(&text)
-        } else if job.kind == "scene-consistency" {
+        } else if job.kind == "scene-consistency" || job.kind.starts_with("struct-") {
+            // Report-first: 【问题】 report + optional 【建议】 fix.
             let r = ai::parse_consistency_reply(&text);
             match r.fix {
                 Some(fix) => (fix, r.problems),
@@ -334,6 +340,24 @@ impl NovelStudio {
                     _ => {
                         self.status_msg =
                             "AI 建议已生成并记入 AI 历史（场景面板已关闭，可在 AI 页历史重开）".into();
+                    }
+                }
+            }
+            kind if kind.starts_with("struct-") => {
+                // v3.3.0 in-page review on the object's own page;
+                // history keeps the record either way.
+                match &mut self.struct_ai {
+                    Some(s) if s.action.history_kind() == kind => {
+                        s.phase = SceneAiPhase::Review;
+                        s.history_id = history_id;
+                        s.problems = reason;
+                        s.suggestion = output;
+                        self.status_msg =
+                            "AI 检查报告已生成，请在本页就地确认（只报告，未改任何数据）".into();
+                    }
+                    _ => {
+                        self.status_msg =
+                            "AI 检查报告已生成并记入 AI 历史（结构面板已关闭，可在 AI 页历史查看）".into();
                     }
                 }
             }
@@ -1128,7 +1152,7 @@ impl NovelStudio {
                         div()
                             .text_size(px(crate::theme::scaled_text(text_size::SM)))
                             .text_color(t.text_secondary)
-                            .child("日常写作不用再来本页：Manuscript 里选中正文用选区浮条/右键「AI 润色·扩写·查一致性」，光标段落旁「AI 续写本段」；上下文自动组装并明示，结果就地 Diff 确认。本页退为模型管理、生成历史总览与总览型工具（整场景修改/摘要/设定查询/人物深检保留）。"),
+                            .child("日常 AI 不用再来本页：写作在 Manuscript 选区浮条/右键「AI 润色·扩写·查一致性」与段落旁续写；结构检查在各页对象自身——人物卡一致性、情节卡逻辑、素材卡摘要（带出处）、世界观冲突、时间线检查（卡片右键/详情区按钮）。上下文自动组装并明示，结果报告优先、就地 Diff 确认。本页退为模型管理、生成历史总览与总览型工具（整场景修改/摘要/设定查询/人物深检保留）。"),
                     )
                     .child(
                         btn(t, "ai-goto-manuscript", "去 Manuscript 写作场景", true)

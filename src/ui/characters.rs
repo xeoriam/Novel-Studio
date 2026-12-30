@@ -12,7 +12,10 @@ impl NovelStudio {
             .flex()
             .flex_col()
             .gap(px(space::S4))
-            .child(page_header(t, "Characters 人物", "人物卡与关系图；点卡片或双击节点打开详情。"));
+            .child(page_header(t, "Characters 人物", "人物卡与关系图；点卡片或双击节点打开详情。右键人物卡或详情区按钮可做 AI 一致性检查（报告优先）。"));
+        if self.struct_ai_open_for(Module::Characters) {
+            page = page.child(self.struct_ai_panel_for(Module::Characters, t, cx));
+        }
         // relation graph (v0.3.0): canvas lines + absolutely positioned nodes
         if let Some(p) = &self.project {
             let chars = p.characters();
@@ -95,6 +98,14 @@ impl NovelStudio {
         }
         // detail editor
         if self.sel_character.is_some() {
+            let ai_cid = self.sel_character.clone().unwrap_or_default();
+            page = page.child(
+                btn(t, "char-ai-check", "AI 人物一致性检查（档案 vs 出场/关系/设定）", false)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.open_struct_ai(
+                            ai::StructAction::CharacterCheck, "character", &ai_cid.clone(), cx);
+                    })),
+            );
             page =
                 page.child(
                     card(t)

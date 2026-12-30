@@ -418,8 +418,10 @@ pub(crate) struct NovelStudio {
     pub(crate) text_drag: Option<TextDragState>,
     pub(crate) auto_pair: bool,
     pub(crate) smart_punct: bool,
-    /// v3.2.0 scene-embedded AI panel state (Manuscript). 
+    /// v3.2.0 scene-embedded AI panel state (Manuscript).
     pub(crate) scene_ai: Option<SceneAiState>,
+    /// v3.3.0 structure-scene AI panel state (each page's own AI).
+    pub(crate) struct_ai: Option<StructAiState>,
     pub(crate) view_memory: crate::v2::ViewMemory,
     pub(crate) dismissed_hints: std::collections::HashSet<String>,
     pub(crate) exported_once: bool,
@@ -1036,6 +1038,7 @@ impl NovelStudio {
             auto_pair: layout_cfg.auto_pair,
             smart_punct: layout_cfg.smart_punct,
             scene_ai: None,
+            struct_ai: None,
             view_memory: layout_cfg.view_memory.clone(),
             dismissed_hints: layout_cfg.dismissed_hints.iter().cloned().collect(),
             exported_once: layout_cfg.exported_once,

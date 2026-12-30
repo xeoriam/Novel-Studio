@@ -26,7 +26,10 @@ impl NovelStudio {
                         }))),
             )
             .child(div().text_size(px(crate::theme::scaled_text(text_size::SM))).text_color(t.text_muted)
-                .child("分类树在左侧；选中条目后在此编辑，状态 Draft / Confirmed / Deprecated / Conflicted。"));
+                .child("分类树在左侧；选中条目后在此编辑，状态 Draft / Confirmed / Deprecated / Conflicted。右键条目或详情区按钮可做 AI 设定冲突检查（报告优先）。"));
+        if self.struct_ai_open_for(Module::World) {
+            page = page.child(self.struct_ai_panel_for(Module::World, t, cx));
+        }
         if self.world_graph {
             page = page.child(self.world_graph_view(t, cx));
         }
@@ -48,6 +51,14 @@ impl NovelStudio {
             })
             .map(|e| e.status)
             .unwrap_or_else(|| "Draft".into());
+        let ai_wid = self.sel_world.clone().unwrap_or_default();
+        page = page.child(
+            btn(t, "world-ai-check", "AI 设定冲突检查（条目之间及与正文）", false)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.open_struct_ai(
+                        ai::StructAction::WorldCheck, "world", &ai_wid.clone(), cx);
+                })),
+        );
         page = page.child(
             card(t)
                 .child(section_title(t, "设定详情（自动保存）"))

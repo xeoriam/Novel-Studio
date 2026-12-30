@@ -88,6 +88,41 @@ pub const PROMPT_TEMPLATES: &[PromptTemplate] = &[
         summary: "v3.2 光标段落续写一段，只输出续写正文，插入确认后落稿。",
         body: "顺着光标段落续写一段，只输出续写正文。上下文：\n{context}\n光标段落：\n{selection}",
     },
+    PromptTemplate {
+        id: "struct-character",
+        version: "1.0",
+        title: "人物卡一致性检查（结构场景）",
+        summary: "v3.3 对照出场场景/关系/设定查人物档案，【问题】+可选单字段【建议】，只报告、确认才改档案。",
+        body: "对照上下文查人物档案矛盾，只依据档案与上下文。上下文：\n{context}\n人物档案：\n{selection}",
+    },
+    PromptTemplate {
+        id: "struct-plot",
+        version: "1.0",
+        title: "情节卡逻辑检查（结构场景）",
+        summary: "v3.3 对照场景链/依赖/节拍查因果与冲突推进，【问题】+可选单字段【建议】，只报告。",
+        body: "对照上下文查情节逻辑，只依据情节卡与上下文。上下文：\n{context}\n情节卡：\n{selection}",
+    },
+    PromptTemplate {
+        id: "struct-material",
+        version: "1.0",
+        title: "素材卡摘要（带出处）",
+        summary: "v3.3 素材要点摘要并注明出处，【问题】为摘要报告，【建议】经 Diff 确认才写入摘要字段。",
+        body: "为素材卡写要点摘要并注明出处，不编造。上下文：\n{context}\n素材卡：\n{selection}",
+    },
+    PromptTemplate {
+        id: "struct-world",
+        version: "1.0",
+        title: "世界观条目冲突检查（结构场景）",
+        summary: "v3.3 对照其他条目与正文查设定冲突，【问题】+可选单字段【建议】，只报告、确认才改条目。",
+        body: "对照上下文查设定冲突，只依据条目与上下文。上下文：\n{context}\n设定条目：\n{selection}",
+    },
+    PromptTemplate {
+        id: "struct-timeline",
+        version: "1.0",
+        title: "时间线事件检查（结构场景）",
+        summary: "v3.3 对照相邻事件与人物档案查顺序/时长/人物地点，【问题】+可选单字段【建议】，只报告。",
+        body: "对照上下文查时间线一致性，只依据事件与上下文。上下文：\n{context}\n时间线事件：\n{selection}",
+    },
 ];
 
 pub fn prompt_template(id: &str) -> Option<&'static PromptTemplate> {

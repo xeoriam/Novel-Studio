@@ -48,7 +48,7 @@ impl NovelStudio {
             .then_some(cfg)
     }
 
-    fn scene_model_note(&self) -> (String, String) {
+    pub(crate) fn scene_model_note(&self) -> (String, String) {
         // (model_note, blocked_note)
         if let Some(p) = &self.project {
             if let Err(e) = p.ensure_ai_allowed() {

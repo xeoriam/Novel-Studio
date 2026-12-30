@@ -13,7 +13,7 @@ impl NovelStudio {
             .flex_col()
             .gap(px(space::S4))
             .child(page_header(t, "Knowledge Base 知识库",
-                "查术语与设定、跑检查；索引与召回等高级项在下方折叠区。"))
+                "查术语与设定、跑检查；索引与召回等高级项在下方折叠区。素材卡按钮/右键可做 AI 素材摘要（带出处）。"))
             .child(
                 div().flex().gap(px(space::S2))
                     .child(btn(t, "kb-goto-search", "全文搜索（Manuscript）", true).on_click(
@@ -27,6 +27,9 @@ impl NovelStudio {
                             cx.notify();
                         }))),
             );
+        if self.struct_ai_open_for(Module::Knowledge) {
+            page = page.child(self.struct_ai_panel_for(Module::Knowledge, t, cx));
+        }
         if let Some(p) = &self.project {
             let mut table = card(t).child(
                 div()

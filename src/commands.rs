@@ -66,6 +66,12 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("ai-expand", "AI 扩写（场景内）", "", "ai"),
     c("ai-consistency", "AI 查一致性（场景内）", "", "ai"),
     c("ai-continue", "AI 续写本段", "", "ai"),
+    // v3.3.0 structure-scene AI (each page's own AI).
+    c("ai-char-check", "AI 人物一致性检查", "", "ai"),
+    c("ai-plot-check", "AI 情节逻辑检查", "", "ai"),
+    c("ai-material-summary", "AI 素材摘要", "", "ai"),
+    c("ai-world-check", "AI 设定冲突检查", "", "ai"),
+    c("ai-timeline-check", "AI 时间线检查", "", "ai"),
     c("annotate", "加批注", "", "edit"),
     c("term-lookup", "查术语", "", "edit"),
     c("format-bold", "加粗 **", "", "format"),
@@ -270,20 +276,22 @@ pub fn menu_for(kind: ObjectKind, ctx: &MenuCtx) -> Vec<MenuEntry> {
         ],
         ObjectKind::Character => vec![
             cmd("obj-open"), cmd("obj-copy-title"), cmd("obj-appearances"),
-            Sep, cmd("obj-new-character"), Sep, cmd("obj-delete"),
+            Sep, cmd("ai-char-check"), Sep,
+            cmd("obj-new-character"), Sep, cmd("obj-delete"),
         ],
         ObjectKind::WorldEntry => vec![
             cmd("obj-open"), cmd("obj-copy-title"), cmd("obj-cycle-status"),
-            Sep, cmd("obj-new-world"), Sep, cmd("obj-delete"),
+            Sep, cmd("ai-world-check"), Sep,
+            cmd("obj-new-world"), Sep, cmd("obj-delete"),
         ],
         ObjectKind::PlotCard => vec![
             cmd("obj-open"), cmd("obj-snapshot"), Sep,
             cmd("obj-move-up"), cmd("obj-move-down"), Sep,
-            cmd("obj-copy-title"), Sep, cmd("obj-delete"),
+            cmd("ai-plot-check"), cmd("obj-copy-title"), Sep, cmd("obj-delete"),
         ],
         ObjectKind::MaterialCard => vec![
             cmd("mat-open"), cmd("mat-highlight"), cmd("mat-insert-ref"),
-            Sep,
+            Sep, cmd("ai-material-summary"),
             cmd_label("mat-compile-toggle", if ctx.compile_include {
                 "移出编译".into()
             } else {
@@ -293,7 +301,8 @@ pub fn menu_for(kind: ObjectKind, ctx: &MenuCtx) -> Vec<MenuEntry> {
         ],
         ObjectKind::TimelineEvent => vec![
             cmd("obj-open"), cmd("obj-rename"), cmd("obj-copy-title"),
-            Sep, cmd("obj-new-event"), Sep, cmd("obj-delete"),
+            Sep, cmd("ai-timeline-check"), Sep,
+            cmd("obj-new-event"), Sep, cmd("obj-delete"),
         ],
         ObjectKind::Tag => vec![
             cmd("tag-filter"), cmd("tag-clear"), Sep,
@@ -303,6 +312,7 @@ pub fn menu_for(kind: ObjectKind, ctx: &MenuCtx) -> Vec<MenuEntry> {
         ],
         ObjectKind::ResearchItem => vec![
             cmd("mat-open"), cmd("mat-insert-ref"), Sep,
+            cmd("ai-material-summary"),
             cmd_label("mat-compile-toggle", if ctx.compile_include {
                 "移出编译".into()
             } else {

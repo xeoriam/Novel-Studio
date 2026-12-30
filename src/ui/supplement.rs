@@ -317,6 +317,7 @@ impl NovelStudio {
             let id2 = item.id.clone();
             let id3 = item.id.clone();
             let id4 = item.id.clone();
+            let id5 = item.id.clone();
             let selected = self.sup.research_sel.as_deref() == Some(item.id.as_str());
             let (ctx_id, ctx_title) = (item.id.clone(), item.title.clone());
             panel = panel.child(
@@ -378,6 +379,12 @@ impl NovelStudio {
                                 _ => this.sup.msg = "请先在 Manuscript 选中一个场景".into(),
                             }
                             cx.notify();
+                        })))
+                    .child(btn(t, SharedString::from(format!("res-ai-{id5}")),
+                        "AI 素材摘要", false)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.open_struct_ai(
+                                ai::StructAction::MaterialSummary, "material", &id5.clone(), cx);
                         })))
                     .child(btn(t, SharedString::from(format!("res-del-{id4}")), "删除", false)
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -854,7 +861,19 @@ impl NovelStudio {
                         if card_item.compile_include { " · 已加入编译" } else { "" })))
                 .child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
                     .text_color(t.text_muted)
-                    .child(card_item.source.chars().take(48).collect::<String>()));
+                    .child(card_item.source.chars().take(48).collect::<String>()))
+                .child(btn(t, SharedString::from(format!("mat-ai-{id}")),
+                    "AI 素材摘要", false)
+                    .on_mouse_down(MouseButton::Left, cx.listener({
+                        let id = id.clone();
+                        move |this, _: &MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                            this.sup.mat_drag = None;
+                            this.sup.mat_pan_last = None;
+                            this.open_struct_ai(
+                                ai::StructAction::MaterialSummary, "material", &id, cx);
+                        }
+                    })));
             for link in &card_item.links {
                 let (label, kind, target) = if let Some(tid) = link.strip_prefix("character:") {
                     (format!("人物·{}", char_names.get(tid).cloned()
@@ -1272,6 +1291,17 @@ impl NovelStudio {
                             };
                         }
                         cx.notify();
+                    })))
+                .child(btn(t, "beat-ai-check", "AI 情节逻辑检查（选中 Beat）", false)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        match this.sup.beat_sel.clone() {
+                            Some(bid) => this.open_struct_ai(
+                                ai::StructAction::PlotCheck, "beat", &bid, cx),
+                            None => {
+                                this.sup.msg = "请先点选一张 Beat 卡".into();
+                                cx.notify();
+                            }
+                        }
                     })))
                 .child(btn(t, "beat-new", "新建 Beat", false)
                     .on_click(cx.listener(|this, _, window, cx| {

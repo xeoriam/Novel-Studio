@@ -97,6 +97,22 @@ impl NovelStudio {
                         "场景卡片按章节分列；拖拽卡片到目标卡片/章节列即可改顺序（也可 ↑/↓）。点击卡片打开场景。"
                     }),
             );
+        if self.struct_ai_open_for(Module::Plot) {
+            page = page.child(self.struct_ai_panel_for(Module::Plot, t, cx));
+        }
+        page = page.child(
+            btn(t, "plot-ai-check", "AI 情节逻辑检查（当前场景卡；也可右键场景卡）", false)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    match this.sel_scene.clone() {
+                        Some(sid) => this.open_struct_ai(
+                            ai::StructAction::PlotCheck, "scene", &sid, cx),
+                        None => {
+                            this.status_msg = "请先选中一个场景卡".into();
+                            cx.notify();
+                        }
+                    }
+                })),
+        );
         if corkboard_view {
             page = page.child(self.view_corkboard(t, cx));
         } else if outliner_view {
