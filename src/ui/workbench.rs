@@ -1120,9 +1120,10 @@ impl NovelStudio {
                 3 => t.accent, _ => t.green,
             };
             grid = grid.child(
-                div().w(px(26.0)).h(px(26.0)).rounded(px(4.0)).bg(color)
+                div().w(px(34.0)).h(px(32.0)).rounded(px(radius::SM)).bg(color)
                     .flex().items_center().justify_center()
-                    .text_size(px(8.0)).text_color(t.text_secondary)
+                    .text_size(px(crate::theme::scaled_text(text_size::XS)))
+                    .text_color(t.text_secondary)
                     .child(format!("{}", words.max(0))));
         }
         panel = panel.child(grid)

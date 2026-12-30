@@ -1,6 +1,6 @@
 {
-  "notes": "素材积累画布 + 路径回顾；自动更新提醒只提醒不自动安装。",
-  "sha256": "100c3865a3a08860fcff64298c16eaf155b6fed7cef4e067232b9437354f4a42",
+  "notes": "字体与现代视觉地基：舒适档默认字号、标准纹理；自动更新提醒只提醒不自动安装。",
+  "sha256": "5efe0894d48c70e1fd3a25701ff70c4f86f9555254dab21f07878344214bd5d2",
   "url": "https://github.com/xeoriam/Novel-Studio/releases",
-  "version": "2.2.0"
+  "version": "3.0.0"
 }

@@ -11,6 +11,37 @@
    无头环境测不了，**任何自动化绿灯都不等于这一层通过**（v0.5.0 教训：
    Xvfb 冒烟只验了进程不崩，没验窗口显示，Wayland 特性缺失漏到了用户真机）。
 
+## v3.0.0 字体与现代视觉地基
+
+工程指导 docs/V3.0.0-工程指导.md；默认舒适档字体、标准纹理
+（用户拍板）。落地：字号阶梯 XS12/SM13.5/BASE14.5/LG17/
+XL20/EDITOR17，scaled_text 下限 11.5px 且密度联动
+（舒适 1.00/标准 0.96/紧凑 0.92），活动栏 8px 标签与
+workbench/desk strip/拖拽预览硬编码小字消灭（grep
+`text_size(px(<数字>` 无结果），图谱画布字号守下限；
+层级靠字重 600/500 与墨色。现代视觉：圆角 6/9/12、
+卡片/浮层/拖拽层叠阴影、活动栏 60/状态栏 30/标签栏 38、
+日间容器加深、夜间现代深色材质+木纹点缀。纹理三要素
+（容器微噪点程序化绘制/层叠阴影/1px 高光描边+纸面边缘）
+素净/标准/浓郁三档，layout.json 可选字段 `texture`，
+正文纤维封顶、高对比关纹理。零 schema 变更。
+- 单测新增 5 项（v3 逻辑层：字阶/下限/密度联动/纹理档
+  迁移与正文封顶/颗粒确定性/现代 token）；旧 layout.json
+  无 texture 字段→标准断言补进既有迁移测试。
+- 本轮实测（2026-12-30）：cargo test 262 passed / 8 ignored
+  （基线 257，新增 5；中途 1 项 changelog 版本断言随
+  CHANGELOG 更新同步为 v3.0.0 后全过）；release
+  --version 3.0.0；Wayland 证据 cargo tree gpui_platform
+  `default,multithreaded,wayland,x11`；ci-checks 30/30；
+  smoke 19/19（首跑因本环境缺 Vulkan ICD 失败 2 项，
+  装 mesa-vulkan-drivers 后重跑全过，如实记录）；
+  bench 全档预算内；--contrast-audit 288 对全过；
+  --doctor 无严重问题（4 项环境警告）。
+  临时 HOME 安装实测见 docs/RELEASE-v3.0.0.md。
+  待真机：舒适档逐页观感与遮挡、活动栏新标签、纹理
+  标准档质感与正文可读性、密度三档切换、200% 字号
+  遮挡、fcitx5 组词（本版未碰输入路径）。
+
 ## v2.2.0 素材积累画布 + 路径回顾
 
 - 素材画布（Knowledge 折叠区 knowledge:material-canvas）：

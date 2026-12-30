@@ -18,7 +18,15 @@ pub fn ui_scale() -> f32 {
     UI_SCALE_MILLI.load(Ordering::Relaxed) as f32 / 1000.0
 }
 pub fn scaled_text(base: f32) -> f32 {
-    (base * ui_scale()).round().max(8.0)
+    // v3.0.0: density-linked, 11.5px floor, half-steps kept.
+    crate::v3::scaled_text_px(base, ui_scale(), density())
+}
+pub fn density() -> crate::v2::Density {
+    match DENSITY.load(Ordering::Relaxed) {
+        1 => crate::v2::Density::Standard,
+        2 => crate::v2::Density::Compact,
+        _ => crate::v2::Density::Comfort,
+    }
 }
 
 /// v2.0.0 density (0 comfort / 1 standard / 2 compact),
@@ -201,11 +209,11 @@ impl Tokens {
 
 /// Layout sizes from UI_SPEC 2.2 / 2.3 (px).
 pub mod layout {
-    pub const ACTIVITY_BAR_W: f32 = 52.0;
-    pub const EXPLORER_W: f32 = 220.0;
-    pub const INSPECTOR_W: f32 = 260.0;
-    pub const STATUS_BAR_H: f32 = 26.0;
-    pub const TAB_BAR_H: f32 = 34.0;
+    pub const ACTIVITY_BAR_W: f32 = 60.0;
+    pub const EXPLORER_W: f32 = 232.0;
+    pub const INSPECTOR_W: f32 = 272.0;
+    pub const STATUS_BAR_H: f32 = 30.0;
+    pub const TAB_BAR_H: f32 = 38.0;
 }
 
 /// 4px spacing grid.
@@ -217,21 +225,26 @@ pub mod space {
     pub const S4: f32 = 16.0;
     pub const S5: f32 = 20.0;
     pub const S6: f32 = 24.0;
+    pub const S7: f32 = 32.0;
 }
 
+#[allow(dead_code)]
 pub mod radius {
-    pub const SM: f32 = 4.0;
-    pub const MD: f32 = 6.0;
-    pub const LG: f32 = 9.0;
+    // v3.0.0 modern radius scale (src/v3.rs is the source).
+    pub const SM: f32 = crate::v3::radius::SM;
+    pub const MD: f32 = crate::v3::radius::MD;
+    pub const LG: f32 = crate::v3::radius::LG;
+    pub const XL: f32 = crate::v3::radius::XL;
 }
 
 pub mod text_size {
-    pub const XS: f32 = 11.0;
-    pub const SM: f32 = 12.0;
-    pub const BASE: f32 = 13.0;
-    pub const LG: f32 = 15.0;
-    pub const XL: f32 = 18.0;
-    pub const EDITOR: f32 = 16.0;
+    // v3.0.0: one step up, comfort default (src/v3.rs).
+    pub const XS: f32 = crate::v3::type_scale::XS;
+    pub const SM: f32 = crate::v3::type_scale::SM;
+    pub const BASE: f32 = crate::v3::type_scale::BASE;
+    pub const LG: f32 = crate::v3::type_scale::LG;
+    pub const XL: f32 = crate::v3::type_scale::XL;
+    pub const EDITOR: f32 = crate::v3::type_scale::EDITOR;
 }
 
 /// Font stacks from UI_SPEC 2.3/2.4. GPUI falls back to system fonts when a

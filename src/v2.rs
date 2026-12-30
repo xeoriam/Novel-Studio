@@ -134,7 +134,7 @@ pub struct MaterialTokens {
 pub fn material_tokens(a: Appearance) -> MaterialTokens {
     match a {
         Appearance::DayStudy => MaterialTokens {
-            paper: 0xfaf4e4, wood: 0xdfd0b4, metal: 0xa98f68, ink: 0x2b2118,
+            paper: 0xfbf6e9, wood: 0xd9c9a8, metal: 0xa98f68, ink: 0x2b2118,
             confirm: 0x27602e, pending: 0x7a5200, conflict: 0x9c2d20, ai: 0x5b4bb0,
         },
         Appearance::NightStudy => MaterialTokens {
@@ -158,10 +158,13 @@ pub struct DayPalette {
 }
 
 pub const DAY_PALETTE: DayPalette = DayPalette {
-    bg_app: 0xe9dfcc, bg_sidebar: 0xdfd0b4, bg_panel: 0xf4ecd9,
-    bg_card: 0xfaf4e4, bg_hover: 0xefe2c8, border: 0xa98f68,
+    // v3.0.0 modern material: container (wood) deeper and less
+    // saturated, paper brighter, accent deepened so every pair
+    // still audits >= 4.5:1 (see day_audit_pairs).
+    bg_app: 0xe8dfca, bg_sidebar: 0xd9c9a8, bg_panel: 0xf6efdd,
+    bg_card: 0xfbf6e9, bg_hover: 0xeaddc2, border: 0xa98f68,
     text_primary: 0x2b2118, text_secondary: 0x4d3d2c,
-    text_muted: 0x5d4b36, accent: 0x73500f, green: 0x27602e,
+    text_muted: 0x5d4b36, accent: 0x6e4b0e, green: 0x27602e,
     amber: 0x7a5200, red: 0x9c2d20, blue: 0x2f5d8a, gray: 0x5d4b36,
 };
 
@@ -226,12 +229,14 @@ impl Density {
         }
     }
     /// (card padding, card gap, button vertical padding, row height)
-    /// Lists/cards only; body text size never changes with density.
+    /// v3.0.0: comfort default, click target >= 32px; type size
+    /// is density-linked via v3::density_font_factor, manuscript
+    /// body size never changes with density.
     pub fn metrics(self) -> (f32, f32, f32, f32) {
         match self {
-            Density::Comfort => (12.0, 8.0, 6.0, 32.0),
-            Density::Standard => (10.0, 6.0, 5.0, 28.0),
-            Density::Compact => (8.0, 4.0, 4.0, 24.0),
+            Density::Comfort => (14.0, 10.0, 7.0, 36.0),
+            Density::Standard => (12.0, 8.0, 6.0, 32.0),
+            Density::Compact => (10.0, 6.0, 5.0, 28.0),
         }
     }
 }
@@ -254,11 +259,12 @@ pub mod motion {
 
 /// Typography scale: body / title / meta / annotation.
 pub mod typography {
-    pub const BODY_PX: f32 = 16.0;
-    pub const BODY_LINE_H: f32 = 1.82;
-    pub const TITLE_PX: f32 = 18.0;
-    pub const META_PX: f32 = 11.0;
-    pub const ANNOTATION_PX: f32 = 12.0;
+    // v3.0.0 values mirror v3::type_scale.
+    pub const BODY_PX: f32 = 17.0;
+    pub const BODY_LINE_H: f32 = 1.8;
+    pub const TITLE_PX: f32 = 20.0;
+    pub const META_PX: f32 = 12.0;
+    pub const ANNOTATION_PX: f32 = 13.5;
     pub const ANNOTATION_LINE_H: f32 = 1.6;
 }
 

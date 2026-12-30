@@ -161,8 +161,9 @@ pub(crate) enum DragKind {
 pub(crate) struct SceneDrag { pub(crate) scene_id: String, pub(crate) title: String }
 impl Render for SceneDrag {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().px(px(10.0)).py(px(6.0)).rounded(px(6.0))
-            .bg(rgb(0x272b35)).text_color(rgb(0xe5e7eb)).text_size(px(12.0))
+        div().px(px(10.0)).py(px(6.0)).rounded(px(radius::MD))
+            .bg(rgb(0x272b35)).text_color(rgb(0xe5e7eb)).shadow_md()
+            .text_size(px(crate::theme::scaled_text(text_size::SM)))
             .child(format!("⠿ {}", self.title))
     }
 }
@@ -176,8 +177,9 @@ pub(crate) struct BinderDrag {
 }
 impl Render for BinderDrag {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().px(px(10.0)).py(px(6.0)).rounded(px(6.0))
-            .bg(rgb(0x272b35)).text_color(rgb(0xe5e7eb)).text_size(px(12.0))
+        div().px(px(10.0)).py(px(6.0)).rounded(px(radius::MD))
+            .bg(rgb(0x272b35)).text_color(rgb(0xe5e7eb)).shadow_md()
+            .text_size(px(crate::theme::scaled_text(text_size::SM)))
             .child(format!("⠿ {}", self.title))
     }
 }
@@ -185,8 +187,9 @@ impl Render for BinderDrag {
 pub(crate) struct TabDrag { pub(crate) index: usize, pub(crate) title: String }
 impl Render for TabDrag {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().px(px(10.0)).py(px(4.0)).rounded(px(6.0))
-            .bg(rgb(0x272b35)).text_color(rgb(0xe5e7eb)).text_size(px(12.0))
+        div().px(px(10.0)).py(px(4.0)).rounded(px(radius::MD))
+            .bg(rgb(0x272b35)).text_color(rgb(0xe5e7eb)).shadow_md()
+            .text_size(px(crate::theme::scaled_text(text_size::SM)))
             .child(self.title.clone())
     }
 }
@@ -194,8 +197,9 @@ impl Render for TabDrag {
 pub(crate) struct EventDrag { pub(crate) event_id: String, pub(crate) title: String }
 impl Render for EventDrag {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().px(px(10.0)).py(px(4.0)).rounded(px(12.0))
-            .bg(rgb(0x9288e8)).text_color(rgb(0x17191f)).text_size(px(12.0))
+        div().px(px(10.0)).py(px(4.0)).rounded(px(radius::LG))
+            .bg(rgb(0x9288e8)).text_color(rgb(0x17191f)).shadow_md()
+            .text_size(px(crate::theme::scaled_text(text_size::SM)))
             .child(self.title.clone())
     }
 }
@@ -402,6 +406,8 @@ pub(crate) struct NovelStudio {
     /// progressive hints / toasts / background job.
     pub(crate) appearance: crate::v2::Appearance,
     pub(crate) density: crate::v2::Density,
+    /// v3.0.0 texture strength (layout.json `texture`).
+    pub(crate) texture: crate::v3::TextureLevel,
     pub(crate) view_memory: crate::v2::ViewMemory,
     pub(crate) dismissed_hints: std::collections::HashSet<String>,
     pub(crate) exported_once: bool,
@@ -995,6 +1001,7 @@ impl NovelStudio {
                 layout_cfg.a11y.high_contrast,
             ),
             density: crate::v2::Density::from_id(&layout_cfg.density),
+            texture: crate::v3::TextureLevel::from_id(&layout_cfg.texture),
             view_memory: layout_cfg.view_memory.clone(),
             dismissed_hints: layout_cfg.dismissed_hints.iter().cloned().collect(),
             exported_once: layout_cfg.exported_once,
@@ -1900,6 +1907,7 @@ impl NovelStudio {
         cfg.theme = self.appearance.legacy_theme().into();
         cfg.appearance = self.appearance.id().into();
         cfg.density = self.density.id().into();
+        cfg.texture = self.texture.id().into();
         cfg.view_memory = self.view_memory.clone();
         cfg.dismissed_hints = self.dismissed_hints.iter().cloned().collect();
         cfg.exported_once = self.exported_once;

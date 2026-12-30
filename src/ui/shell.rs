@@ -7,6 +7,7 @@ impl NovelStudio {
     pub(crate) fn activity_bar(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         let modules = Module::NAV;
         let mut bar = div()
+            .relative()
             .w(px(layout::ACTIVITY_BAR_W))
             .h_full()
             .flex()
@@ -16,7 +17,8 @@ impl NovelStudio {
             .gap(px(space::S1))
             .bg(t.bg_sidebar)
             .border_r_1()
-            .border_color(t.border);
+            .border_color(t.border)
+            .child(self.container_grain_canvas(0xa11ce));
         for (i, m) in modules.into_iter().enumerate() {
             // v1.3.0 grouping: writing modules, then knowledge/AI/
             // editing/professional below a quiet separator.
@@ -30,12 +32,13 @@ impl NovelStudio {
                 div()
                     .id(SharedString::from(format!("nav-{}", m.label())))
                     .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-                    .w(px(40.0))
-                    .h(px(40.0))
+                    .w(px(48.0))
+                    .h(px(46.0))
                     .flex()
                     .flex_col()
                     .items_center()
                     .justify_center()
+                    .gap(px(2.0))
                     .rounded(px(radius::MD))
                     .cursor_pointer()
                     .when(active, |d| d.bg(t.bg_hover))
@@ -47,12 +50,19 @@ impl NovelStudio {
                     .child(lucide(
                         m.icon(),
                         if active { t.accent } else { t.text_secondary },
-                        19.0,
+                        20.0,
                     ))
                     .child(
+                        // v3.0.0: 8px label dead; XS token, hierarchy
+                        // by weight + ink, not by shrinking.
                         div()
-                            .text_size(px(8.0))
-                            .text_color(if active { t.accent } else { t.text_muted })
+                            .text_size(px(crate::theme::scaled_text(text_size::XS)))
+                            .font_weight(if active {
+                                FontWeight::SEMIBOLD
+                            } else {
+                                FontWeight::MEDIUM
+                            })
+                            .text_color(if active { t.accent } else { t.text_secondary })
                             .child(m.short_label()),
                     ),
             );
@@ -68,8 +78,8 @@ impl NovelStudio {
             div()
                 .id("theme-toggle")
                 .tooltip(|window, cx| Tooltip::new("外观 日间书房 / 夜间书房 / 高对比").build(window, cx))
-                .w(px(44.0))
-                .py(px(space::S1))
+                .w(px(52.0))
+                .py(px(space::S2))
                 .flex()
                 .justify_center()
                 .rounded(px(radius::MD))
@@ -96,8 +106,8 @@ impl NovelStudio {
             div()
                 .id("nav-settings")
                 .tooltip(|window, cx| Tooltip::new("Settings 设置 (Ctrl+,)").build(window, cx))
-                .w(px(40.0))
-                .h(px(40.0))
+                .w(px(48.0))
+                .h(px(44.0))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -113,7 +123,7 @@ impl NovelStudio {
                 .child(lucide(
                     Module::Settings.icon(),
                     if self.module == Module::Settings { t.accent } else { t.text_secondary },
-                    19.0,
+                    20.0,
                 )),
         )
     }
@@ -434,13 +444,15 @@ impl NovelStudio {
 
     pub(crate) fn explorer(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         let mut col = div()
+            .relative()
             .w(px(self.explorer_w))
             .h_full()
             .flex()
             .flex_col()
             .bg(t.bg_sidebar)
             .border_r_1()
-            .border_color(t.border);
+            .border_color(t.border)
+            .child(self.container_grain_canvas(0xe9910));
         col = col.child(
             div()
                 .px(px(space::S3))
@@ -503,10 +515,11 @@ impl NovelStudio {
                     .gap(px(space::S2))
                     .px(px(space::S3))
                     .py(px(space::S2))
-                    .rounded(px(radius::MD))
+                    .rounded(px(radius::LG))
                     .bg(t.bg_card)
                     .border_1()
                     .border_color(t.border)
+                    .shadow_md()
                     .child(div().w(px(7.0)).h(px(7.0)).rounded(px(4.0)).bg(dot))
                     .child(
                         div()

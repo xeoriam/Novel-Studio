@@ -37,6 +37,7 @@ pub(crate) fn btn(
         .py(px(btn_py))
         .rounded(px(radius::MD))
         .bg(bg)
+        .font_weight(FontWeight::MEDIUM)
         .text_size(px(crate::theme::scaled_text(text_size::SM)))
         .text_color(fg)
         .cursor_pointer()
@@ -45,26 +46,32 @@ pub(crate) fn btn(
 }
 
 pub(crate) fn section_title(t: &Tokens, text: &str) -> Div {
+    // v3.0.0 hierarchy by weight + ink, not by shrinking.
     div()
         .text_size(px(crate::theme::scaled_text(text_size::XS)))
-        .text_color(t.text_muted)
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(t.text_secondary)
         .child(text.to_uppercase())
 }
 
 pub(crate) fn field_label(t: &Tokens, text: &str) -> Div {
     div()
         .text_size(px(crate::theme::scaled_text(text_size::XS)))
+        .font_weight(FontWeight::MEDIUM)
         .text_color(t.text_secondary)
         .child(text.to_string())
 }
 
 pub(crate) fn card(t: &Tokens) -> Div {
     let (pad, gap, _, _) = crate::theme::density_metrics();
+    // v3.0.0 layered shadow (card level) + 12px radius; the
+    // 1px border is the edge-thickness highlight line.
     div()
         .bg(t.bg_card)
         .border_1()
         .border_color(t.border)
         .rounded(px(radius::LG))
+        .shadow_sm()
         .p(px(pad))
         .flex()
         .flex_col()
@@ -143,7 +150,8 @@ pub(crate) fn pager(
 pub(crate) fn page_header(t: &Tokens, title: &str, subtitle: &str) -> Div {
     let mut head = div().flex().flex_col().gap(px(space::S1)).child(
         div()
-            .text_size(px(crate::theme::scaled_text(text_size::LG)))
+            .text_size(px(crate::theme::scaled_text(text_size::XL)))
+            .font_weight(FontWeight::SEMIBOLD)
             .text_color(t.text_primary)
             .child(title.to_string()),
     );
@@ -204,8 +212,9 @@ pub(crate) fn fold_header(
         )
         .child(
             div()
-                .text_size(px(crate::theme::scaled_text(text_size::XS)))
-                .text_color(t.text_secondary)
+                .text_size(px(crate::theme::scaled_text(text_size::SM)))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(t.text_primary)
                 .child(title),
         )
         .child(

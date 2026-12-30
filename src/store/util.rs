@@ -443,6 +443,11 @@ mod tests {
         assert_eq!(loaded.ai_timeout_secs, 300);
         assert_eq!(loaded.embed_timeout_secs, 120);
         assert_eq!(loaded.ai_context_limit, 8192);
+        // v3.0.0: no texture field in old layout.json -> standard,
+        // paper/lamp/sound/font preferences untouched.
+        assert_eq!(crate::v3::TextureLevel::from_id(&loaded.texture),
+            crate::v3::TextureLevel::Standard);
+        assert_eq!(loaded.density, "");
         let _ = std::fs::remove_dir_all(&root);
     }
 

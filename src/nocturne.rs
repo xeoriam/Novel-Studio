@@ -97,16 +97,18 @@ pub fn desk_palette(theme: DeskTheme) -> DeskPalette {
         DeskTheme::PaperInk => DeskPalette {
             // v1.2.0: deep walnut desk + matte metal (doc 4.2);
             // no saturated brass highlights / heavy gradients.
-            bg_app: 0x17100b, bg_sidebar: 0x20160f, bg_panel: 0x2a1d14,
-            bg_card: 0x34261a, bg_hover: 0x42301f, border: 0x54402c,
+            // v3.0.0: modern dark material, wood as accent only.
+            bg_app: 0x181310, bg_sidebar: 0x201a16, bg_panel: 0x28211b,
+            bg_card: 0x312821, bg_hover: 0x3d332a, border: 0x5a4b3a,
             text_primary: 0xf2ead8, text_secondary: 0xdccdb2, text_muted: 0xc2b096,
             accent: 0xc9a86a, green: 0x7fc98a, amber: 0xe0a458, red: 0xe88a7a,
             blue: 0x8fb8d8, gray: 0xc2b096, brass: 0x8e7448, wood: 0x2a1d14,
             leather: 0x3a2a1d, ai_violet: 0x9a8ce0,
         },
         DeskTheme::MidnightStudy => DeskPalette {
-            bg_app: 0x140e0a, bg_sidebar: 0x1d140e, bg_panel: 0x261a12,
-            bg_card: 0x30221a, bg_hover: 0x3d2c20, border: 0x52402e,
+            // v3.0.0: modern dark material, wood as accent only.
+            bg_app: 0x161210, bg_sidebar: 0x1e1916, bg_panel: 0x26201b,
+            bg_card: 0x2f2721, bg_hover: 0x3a3129, border: 0x574a3c,
             text_primary: 0xf5e9dc, text_secondary: 0xe4d2ba, text_muted: 0xc9b096,
             accent: 0xc9a86a, green: 0x8fce9b, amber: 0xe8b06a, red: 0xef9a8a,
             blue: 0x9fc0e0, gray: 0xc9b096, brass: 0x8e7448, wood: 0x241710,

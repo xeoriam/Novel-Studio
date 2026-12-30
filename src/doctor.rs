@@ -243,7 +243,7 @@ pub fn run_doctor() -> i32 {
         line("警告", format!("对比度审计: {failed} 对未达 4.5:1（--contrast-audit 看明细）"));
     }
     line("好", format!(
-        "Nocturne Desk v2.0.0: 日间/夜间书房+高对比三外观，现代主题已退役迁移；对比度审计含灯光极值；音效真实录音 {} 组已接入（CC BY 4.0 Erika 5），{} 组未接入事件静音不合成",
+        "v3.0.0 字体与现代视觉: 舒适档默认字号（下限 11.5px）、标准纹理、日间/夜间书房+高对比三外观；对比度审计含灯光极值；音效真实录音 {} 组已接入（CC BY 4.0 Erika 5），{} 组未接入事件静音不合成",
         crate::nocturne::SOUND_REGISTRY.iter().filter(|s| s.bundled).count(),
         crate::nocturne::SOUND_REGISTRY.iter().filter(|s| !s.bundled).count()));
     line("好", "更新检查: 打开时自动提醒（默认开，可关；只提醒不自动安装，失败静默）+ 手动 --check-update <清单.json>".into());

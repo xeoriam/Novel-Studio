@@ -371,11 +371,11 @@ impl NovelStudio {
                         cx.notify();
                     }))
                     .child(div().text_center()
-                        .text_size(px((text_size::SM * prep.zoom).clamp(9.0, 18.0)))
+                        .text_size(px(crate::v3::canvas_label_px(text_size::SM, prep.zoom)))
                         .text_color(if selected || hit { t.bg_app } else { t.text_primary })
                         .child(n.label.clone()))
                     .child(div().text_center()
-                        .text_size(px((text_size::XS * prep.zoom).clamp(8.0, 13.0)))
+                        .text_size(px(crate::v3::canvas_label_px(text_size::XS, prep.zoom)))
                         .text_color(if selected || hit { t.bg_app } else { t.text_muted })
                         .child(sub)),
             );

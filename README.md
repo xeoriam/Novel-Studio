@@ -1,4 +1,4 @@
-# Novel Studio v2.2.0（素材积累画布 + 路径回顾）
+# Novel Studio v3.0.0（字体与现代视觉地基）
 
 Local-first AI 小说创作工作空间。**Rust + GPUI 原生桌面应用**（不是网页套壳、不用 WebView），Linux / Wayland / Niri 优先。所有数据保存在本地，不注册、无遥测；仅打开时后台查一次版本更新（默认开、可关、失败静默、只提醒不自动安装，见 docs/UPDATE.md）；AI 只能提出建议，未经确认不得覆盖原稿。
 
@@ -6,6 +6,15 @@ Local-first AI 小说创作工作空间。**Rust + GPUI 原生桌面应用**（�
 
 > 技术栈说明：PRD/UI_SPEC 原推荐 Tauri 2 + React，用户已明确改定为 Rust + GPUI 原生实现。UI_SPEC 的 CSS Variables/Token 已翻译为 Rust 主题常量（`src/theme.rs`）；图标为 Lucide 官方 SVG（ISC 许可，`assets/icons/`，含 LICENSE 文件），嵌入二进制由 GPUI SVG 元素渲染。
 
+- **字体上移一档**（默认舒适档）：UI 正文 14.5px、次要 13.5px、
+  小标签 12px、手稿正文 17px；8px 活动栏标签消灭，功能性
+  文字下限 11.5px；层级靠字重与墨色；密度三档与字号联动
+  （舒适默认）。工程指导 docs/V3.0.0-工程指导.md。
+- **现代视觉 + 标准纹理**：圆角 6/9/12、卡片/浮层/拖拽层叠
+  阴影、木质转现代深色材质+木纹点缀（纸=内容、容器=木/深色
+  材质、哑光金属=结构件、墨=文字不变）；纹理三要素（微噪点
+  纤维/层叠阴影/边缘厚度）素净/标准/浓郁三档、默认标准，
+  设置页外观卡切换，正文区强度封顶不压阅读，高对比自动关。
 - **素材积累画布**（Knowledge 页折叠区）：Research 笔记/摘录/图片/
   PDF/网页剪藏统一卡片化，无限画布拖拽平移缩放（位置存
   layout.json 按项目隔离），标签数据库筛选、类型筛选、搜索；
@@ -14,7 +23,7 @@ Local-first AI 小说创作工作空间。**Rust + GPUI 原生桌面应用**（�
 - **路径回顾**（Dashboard 折叠区，只读）：章节场景/快照/里程碑/
   近 90 天字数历程四泳道时间带，可平移缩放，点击场景/快照跳转。
 
-## 功能（v2.2.0 素材画布/路径回顾 + v2.1.0 自动更新 + v2.0.0 大版本）
+## 功能（v3.0.0 字体/现代视觉 + v2.2.0 素材画布/路径回顾 + v2.1.0 自动更新 + v2.0.0 大版本）
 
 - **自动更新提醒**：每次打开后台检查 GitHub Releases（源可
   改、兼容 version.json），有新版 toast + 状态栏打开下载页；
@@ -56,8 +65,8 @@ Nocturne / Inkrail 打字机氛围（MIT 项目，机制借鉴并署名，
   取消/结果回收）；术语检查认英文词形（复数/所有格/时态
   不误报、词边界不误命中）。
 - **无障碍分发**：全界面字号缩放扩大（text_size token 全覆盖，
-  正文独立字号不受影响；活动栏 8px 标签与图谱 zoom 字号
-  除外，200% 遮挡待真机）；Linux 优先，AppImage/Flatpak
+  正文独立字号不受影响；v3.0.0 起活动栏标签与图谱 zoom
+  字号同守 11.5px 下限，200% 遮挡待真机）；Linux 优先，AppImage/Flatpak
   脚本与清单保留，本环境无 appimagetool/flatpak-builder，
   产出尝试结果如实记录于 docs/DISTRIBUTION.md。
 - 红线不变：Rust+GPUI、数据层不破坏（项目 DB/Markdown schema

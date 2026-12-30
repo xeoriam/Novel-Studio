@@ -334,18 +334,19 @@ impl NovelStudio {
                         self.writing.focus.font_size
                     } else { text_size::EDITOR }))
                     .when(self.desk_enabled(), |d| {
-                        d.bg(rgb(self.paper_bg())).rounded(px(radius::MD))
-                            .border_1().border_color(t.border)
+                        d.bg(rgb(self.paper_bg())).rounded(px(radius::LG))
+                            .border_1().border_color(t.border).shadow_md()
                             .text_color(rgb(paper_ink))
                     })
                     .when(self.focus_mode && !self.desk_enabled()
                         && self.writing.focus.theme != "system", |d| {
                         let (bg, fg) = self.writing.focus.paper_colors();
-                        d.bg(rgb(bg)).rounded(px(radius::MD)).text_color(rgb(fg))
+                        d.bg(rgb(bg)).rounded(px(radius::LG)).shadow_md()
+                            .text_color(rgb(fg))
                     })
                     .when(!self.desk_enabled() && !self.focus_mode, |d| {
-                        d.bg(t.bg_panel).rounded(px(radius::MD))
-                            .border_1().border_color(t.border)
+                        d.bg(t.bg_panel).rounded(px(radius::LG))
+                            .border_1().border_color(t.border).shadow_sm()
                     })
                     .child(self.paper_canvas())
                     .child(
@@ -421,13 +422,13 @@ impl NovelStudio {
                         .font_family(font::EDITOR)
                         .text_size(px(crate::theme::scaled_text(text_size::EDITOR)))
                         .when(self.desk_enabled(), |d| {
-                            d.bg(rgb(self.paper_bg())).rounded(px(radius::MD))
-                                .border_1().border_color(t.border)
+                            d.bg(rgb(self.paper_bg())).rounded(px(radius::LG))
+                                .border_1().border_color(t.border).shadow_md()
                                 .text_color(rgb(paper_ink))
                         })
                         .when(!self.desk_enabled(), |d| {
-                            d.bg(t.bg_panel).rounded(px(radius::MD))
-                                .border_1().border_color(t.border)
+                            d.bg(t.bg_panel).rounded(px(radius::LG))
+                                .border_1().border_color(t.border).shadow_sm()
                         })
                         .child(self.paper_canvas())
                         .child(

@@ -38,18 +38,33 @@ impl NovelStudio {
                     format!("密度：{}", self.density.label()), false)
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.density = this.density.next();
-                    this.status_msg = format!("密度：{}（只影响列表与卡片，正文不变）",
+                    this.status_msg = format!(
+                        "密度：{}（字号与间距联动，手稿正文字号不变）",
                         this.density.label());
                     this.persist_layout();
                     cx.notify();
                 })),
             );
+            // v3.0.0 texture strength (default standard; high
+            // contrast turns texture off, choice is kept).
+            row = row.child(
+                btn(t, "texture-cycle",
+                    format!("纹理：{}", self.texture.label()), false)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.texture = this.texture.next();
+                    this.status_msg = format!(
+                        "纹理：{}（正文区强度有上限，不压阅读）",
+                        this.texture.label());
+                    this.persist_layout();
+                    cx.notify();
+                })),
+            );
             page = page.child(
-                card(t).child(section_title(t, "外观 Appearance · 密度 Density"))
+                card(t).child(section_title(t, "外观 Appearance · 密度 Density · 纹理 Texture"))
                     .child(row)
                     .child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
                         .text_color(t.text_muted).child(
-                        "材质分工：纸=内容，木=容器，哑光金属=结构件，墨=文字。现代主题已退役，旧配置自动迁移、纸/灯/音不丢。")),
+                        "材质分工：纸=内容，木/现代深色材质=容器（木纹点缀），哑光金属=结构件，墨=文字。默认舒适档字体、标准纹理；旧配置自动迁移、纸/灯/音/字号偏好不丢。")),
             );
         }
         // v1.1.0 Studio parameter panel (Nocturne Desk)

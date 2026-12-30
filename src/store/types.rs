@@ -407,6 +407,11 @@ pub struct LayoutConfig {
     /// v2.1.0 version the user chose to skip ("不再提醒此版").
     #[serde(default)]
     pub update_dismissed_version: String,
+    /// v3.0.0 texture strength id (clean/standard/rich);
+    /// empty/absent = standard. Optional field only: old
+    /// configs migrate keeping paper/lamp/sound/font/density.
+    #[serde(default)]
+    pub texture: String,
 }
 fn default_theme() -> String { "auto".into() }
 fn default_true() -> bool { true }
@@ -418,12 +423,12 @@ fn default_paper_w() -> f32 { 760.0 }
 fn default_focus_font() -> f32 { 17.0 }
 fn default_focus_line_h() -> f32 { 1.8 }
 fn default_backup_reminder_days() -> i64 { 7 }
-fn default_explorer_w() -> f32 { 220.0 }
-fn default_inspector_w() -> f32 { 260.0 }
+fn default_explorer_w() -> f32 { 232.0 }
+fn default_inspector_w() -> f32 { 272.0 }
 impl Default for LayoutConfig {
     fn default() -> Self {
         Self { theme: default_theme(), show_explorer: true, show_inspector: true,
-               explorer_w: 220.0, inspector_w: 260.0, preset: String::new(),
+               explorer_w: 232.0, inspector_w: 272.0, preset: String::new(),
                pinned_tabs: Vec::new(), recent_tabs: Vec::new(),
                tab_order: Vec::new(), keybindings: HashMap::new(),
                ollama_addr: String::new(), embed_model: String::new(),
@@ -447,7 +452,8 @@ impl Default for LayoutConfig {
                dismissed_hints: Vec::new(), exported_once: false,
                restructured_once: false, update_auto_check: true,
                update_url: String::new(),
-               update_dismissed_version: String::new() }
+               update_dismissed_version: String::new(),
+               texture: String::new() }
     }
 }
 impl LayoutConfig {

@@ -473,7 +473,7 @@ impl NovelStudio {
                     .border_color(if hit || selected || dragging { t.amber } else { t.border })
                     .when(searching && !hit, |d| d.opacity(0.35))
                     .when(dragging, |d| d.opacity(0.92).shadow_lg())
-                    .text_size(px((text_size::SM * prep.zoom).clamp(9.0, 18.0)))
+                    .text_size(px(crate::v3::canvas_label_px(text_size::SM, prep.zoom)))
                     .text_color(if hit || selected { t.bg_app } else { t.text_primary })
                     .cursor_grab().hover(|s| s.bg(t.bg_hover))
                     .on_mouse_down(MouseButton::Left, cx.listener(

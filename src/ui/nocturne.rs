@@ -204,6 +204,58 @@ impl NovelStudio {
         nd::lit_paper_base(paper, cfg.color_temp, dominant, illum)
     }
 
+    /// v3.0.0 container grain: deterministic micro-noise / wood
+    /// flecks on container surfaces (sidebar/activity/desk strip).
+    /// Pointer-transparent canvas behind the controls; count is
+    /// capped in v3::container_grain, strength follows the
+    /// texture level, high contrast turns it off entirely.
+    pub(crate) fn container_grain_canvas(&self, seed: u64) -> AnyElement {
+        let Some(level) = self.texture.effective(self.a11y.high_contrast) else {
+            return div().into_any_element();
+        };
+        if !self.desk_enabled() {
+            return div().into_any_element();
+        }
+        let specks = crate::v3::container_grain(level, seed);
+        let highlight = level.edge_highlight_alpha();
+        gpui::canvas(
+            move |bounds, _, _| (bounds, specks),
+            move |_, (bounds, specks), window, _| {
+                let (ox, oy) = (bounds.origin.x, bounds.origin.y);
+                let (w, h) = (bounds.size.width.as_f32(), bounds.size.height.as_f32());
+                if w <= 0.0 || h <= 0.0 {
+                    return;
+                }
+                // 1px top highlight: edge-thickness element.
+                let mut b = PathBuilder::stroke(px(1.0));
+                b.move_to(point(ox, oy + px(0.5)));
+                b.line_to(point(ox + px(w), oy + px(0.5)));
+                if let Ok(p) = b.build() {
+                    window.paint_path(p, gpui::white().opacity(highlight));
+                }
+                for g in &specks {
+                    let (x, y) = (g.x * w, g.y * h);
+                    let dx = g.angle.cos() * g.len * w;
+                    let dy = g.angle.sin() * g.len * w;
+                    let mut b = PathBuilder::stroke(px(1.0));
+                    b.move_to(point(ox + px(x), oy + px(y)));
+                    b.line_to(point(ox + px(x + dx), oy + px(y + dy)));
+                    if let Ok(p) = b.build() {
+                        let c: Hsla = if g.dark {
+                            rgb(0x3a2c1c).into()
+                        } else {
+                            rgb(0xffffff).into()
+                        };
+                        window.paint_path(p, c.opacity(g.alpha));
+                    }
+                }
+            },
+        )
+        .absolute()
+        .inset_0()
+        .into_any_element()
+    }
+
     /// Procedural paper texture + lamp glow + window panes + dust,
     /// painted on a canvas behind the text (pointer-transparent).
     pub(crate) fn paper_canvas(&self) -> AnyElement {
@@ -213,7 +265,13 @@ impl NovelStudio {
         let cfg = self.nocturne.clone();
         let tier = self.motion_tier();
         let (fiber_cap, dust_cap, _fps, lamp_layers) = self.effective_perf().budget();
-        let fibers = nd::paper_fibers(cfg.paper_kind(), cfg.fiber, fiber_cap);
+        // v3.0.0 texture: body fibre factor is capped (rich adds
+        // to containers/edges only, never presses on reading).
+        let fiber_strength = cfg.fiber
+            * self.texture.effective(self.a11y.high_contrast)
+                .map(|l| l.body_fiber_factor() / 0.6)
+                .unwrap_or(0.0);
+        let fibers = nd::paper_fibers(cfg.paper_kind(), fiber_strength, fiber_cap);
         let spec = nd::paper_spec(cfg.paper_kind());
         let aging = cfg.aging * spec.aging;
         let lamps: Vec<nd::LampKind> = nd::LampKind::ALL
@@ -378,12 +436,14 @@ impl NovelStudio {
         };
         let mut strip = div()
             .relative()
-            .h(px(if platen_only { 26.0 } else { 46.0 }))
-            .rounded(px(radius::MD))
+            .h(px(if platen_only { 28.0 } else { 54.0 }))
+            .rounded(px(radius::LG))
             .bg(rgb(palette.wood))
             .border_1()
             .border_color(rgb(palette.border))
+            .shadow_sm()
             .overflow_hidden()
+            .child(self.container_grain_canvas(0xde57))
             // platen roller (dark rubber) + matte end knobs
             .child(
                 div().absolute().left(px(22.0)).right(px(22.0)).top(px(6.0)).h(px(11.0))
@@ -413,22 +473,24 @@ impl NovelStudio {
             );
             // typehead carriage block tracking the column
             strip = strip.child(
-                div().absolute().top(px(24.0 + strike * 3.0))
+                div().absolute().top(px(28.0 + strike * 3.0))
                     .left(relative(0.04 + col_frac * 0.88))
-                    .w(px(42.0)).h(px(17.0)).rounded(px(3.0))
+                    .w(px(52.0)).h(px(22.0)).rounded(px(radius::SM))
                     .bg(rgb(palette.leather)).border_1().border_color(rgb(palette.brass))
                     .flex().items_center().justify_center()
-                    .text_size(px(10.0)).text_color(t.text_secondary)
+                    .text_size(px(crate::theme::scaled_text(text_size::XS)))
+                    .text_color(t.text_secondary)
                     .child(format!("{cursor_label} {}", self.carriage.column)),
             );
             // lamp toggles: short labels, wood-tone active state
-            let mut lamps = div().absolute().left(px(14.0)).top(px(24.0))
-                .flex().gap(px(4.0)).text_size(px(10.0));
+            let mut lamps = div().absolute().left(px(14.0)).top(px(28.0))
+                .flex().gap(px(4.0))
+                .text_size(px(crate::theme::scaled_text(text_size::XS)));
             for lamp in nd::LampKind::ALL {
                 let on = self.nocturne.lamp_on(lamp);
                 lamps = lamps.child(
                     div().id(SharedString::from(format!("strip-lamp-{}", lamp.id())))
-                        .px(px(6.0)).py(px(2.0)).rounded(px(4.0))
+                        .px(px(8.0)).py(px(3.0)).rounded(px(radius::SM))
                         .bg(if on { rgb(palette.bg_hover) } else { rgb(palette.wood) })
                         .border_1()
                         .border_color(if on { rgb(palette.brass) } else { rgb(palette.border) })
