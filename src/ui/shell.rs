@@ -517,17 +517,12 @@ impl NovelStudio {
                 crate::v2::FeedbackKind::Info => t.accent,
             };
             col = col.child(
-                div()
+                floating_surface(t)
                     .flex()
                     .items_center()
                     .gap(px(space::S2))
                     .px(px(space::S3))
                     .py(px(space::S2))
-                    .rounded(px(radius::LG))
-                    .bg(t.bg_card)
-                    .border_1()
-                    .border_color(t.border)
-                    .shadow_md()
                     .child(div().w(px(7.0)).h(px(7.0)).rounded(px(4.0)).bg(dot))
                     .child(
                         div()

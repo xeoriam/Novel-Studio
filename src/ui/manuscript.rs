@@ -359,18 +359,18 @@ impl NovelStudio {
                     } else { text_size::EDITOR }))
                     .when(self.desk_enabled(), |d| {
                         d.bg(rgb(self.paper_bg())).rounded(px(radius::LG))
-                            .border_1().border_color(t.border).shadow_md()
+                            .border_1().border_color(t.border).when(crate::theme::surface(crate::v3::SurfaceKind::Paper).shadow != crate::v3::ShadowLevel::None, |d| d.shadow_md())
                             .text_color(rgb(paper_ink))
                     })
                     .when(self.focus_mode && !self.desk_enabled()
                         && self.writing.focus.theme != "system", |d| {
                         let (bg, fg) = self.writing.focus.paper_colors();
-                        d.bg(rgb(bg)).rounded(px(radius::LG)).shadow_md()
+                        d.bg(rgb(bg)).rounded(px(radius::LG)).when(crate::theme::surface(crate::v3::SurfaceKind::Paper).shadow != crate::v3::ShadowLevel::None, |d| d.shadow_md())
                             .text_color(rgb(fg))
                     })
                     .when(!self.desk_enabled() && !self.focus_mode, |d| {
                         d.bg(t.bg_panel).rounded(px(radius::LG))
-                            .border_1().border_color(t.border).shadow_sm()
+                            .border_1().border_color(t.border).when(crate::theme::surface(crate::v3::SurfaceKind::Card).shadow != crate::v3::ShadowLevel::None, |d| d.shadow_sm())
                     })
                     .child(self.paper_canvas())
                     .child(
@@ -477,12 +477,12 @@ impl NovelStudio {
                         .text_size(px(crate::theme::scaled_text(text_size::EDITOR)))
                         .when(self.desk_enabled(), |d| {
                             d.bg(rgb(self.paper_bg())).rounded(px(radius::LG))
-                                .border_1().border_color(t.border).shadow_md()
+                                .border_1().border_color(t.border).when(crate::theme::surface(crate::v3::SurfaceKind::Paper).shadow != crate::v3::ShadowLevel::None, |d| d.shadow_md())
                                 .text_color(rgb(paper_ink))
                         })
                         .when(!self.desk_enabled(), |d| {
                             d.bg(t.bg_panel).rounded(px(radius::LG))
-                                .border_1().border_color(t.border).shadow_sm()
+                                .border_1().border_color(t.border).when(crate::theme::surface(crate::v3::SurfaceKind::Card).shadow != crate::v3::ShadowLevel::None, |d| d.shadow_sm())
                         })
                         .child(self.paper_canvas())
                         .child(

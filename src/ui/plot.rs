@@ -506,7 +506,7 @@ impl NovelStudio {
                     .border(if hit || selected || dragging { px(2.0) } else { px(1.0) })
                     .border_color(if hit || selected || dragging { t.amber } else { t.border })
                     .when(searching && !hit, |d| d.opacity(0.35))
-                    .when(dragging, |d| d.opacity(0.92).shadow_lg())
+                    .when(dragging, |d| d.opacity(0.92).when(crate::theme::surface(crate::v3::SurfaceKind::Drag).shadow != crate::v3::ShadowLevel::None, |d| d.shadow_lg()))
                     .text_size(px(crate::v3::canvas_label_px(text_size::SM, prep.zoom)))
                     .text_color(if hit || selected { t.bg_app } else { t.text_primary })
                     .cursor_grab().hover(|s| s.bg(t.bg_hover))

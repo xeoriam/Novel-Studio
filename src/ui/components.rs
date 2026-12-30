@@ -62,20 +62,54 @@ pub(crate) fn field_label(t: &Tokens, text: &str) -> Div {
         .child(text.to_string())
 }
 
+/// v3.4.0 edge-thickness lines for a surface: 1px top
+/// highlight + 1px bottom shade, alphas from SurfaceSpec
+/// (zero under high contrast -> renders nothing).
+pub(crate) fn edge_lines(spec: crate::v3::SurfaceSpec) -> Div {
+    div().absolute().inset_0()
+        .when(spec.edge_highlight > 0.0, |d| d.child(
+            div().absolute().top(px(0.0)).left(px(radius::LG))
+                .right(px(radius::LG)).h(px(1.0))
+                .bg(gpui::white().opacity(spec.edge_highlight))))
+        .when(spec.edge_shade > 0.0, |d| d.child(
+            div().absolute().bottom(px(0.0)).left(px(radius::LG))
+                .right(px(radius::LG)).h(px(1.0))
+                .bg(gpui::black().opacity(spec.edge_shade))))
+}
+
 pub(crate) fn card(t: &Tokens) -> Div {
     let (pad, gap, _, _) = crate::theme::density_metrics();
-    // v3.0.0 layered shadow (card level) + 12px radius; the
-    // 1px border is the edge-thickness highlight line.
+    // v3.4.0 unified Card surface: edge highlight/shade +
+    // card-level shadow from SurfaceSpec; high contrast gets
+    // no shadow and no edge lines (v3.0 leftover closed).
+    let spec = crate::theme::surface(crate::v3::SurfaceKind::Card);
     div()
+        .relative()
         .bg(t.bg_card)
         .border_1()
         .border_color(t.border)
         .rounded(px(radius::LG))
-        .shadow_sm()
+        .when(spec.shadow == crate::v3::ShadowLevel::Card, |d| d.shadow_sm())
         .p(px(pad))
         .flex()
         .flex_col()
         .gap(px(gap))
+        .child(edge_lines(spec))
+}
+
+/// v3.4.0 unified Floating surface (menus, selection toolbar,
+/// find bar, toasts): panel fill, LG radius, edge lines,
+/// floating-level shadow; high contrast flattens it.
+pub(crate) fn floating_surface(t: &Tokens) -> Div {
+    let spec = crate::theme::surface(crate::v3::SurfaceKind::Floating);
+    div()
+        .relative()
+        .bg(t.bg_panel)
+        .border_1()
+        .border_color(t.border)
+        .rounded(px(radius::LG))
+        .when(spec.shadow == crate::v3::ShadowLevel::Floating, |d| d.shadow_md())
+        .child(edge_lines(spec))
 }
 
 /// v2.0.0 empty state: one human sentence + one button.

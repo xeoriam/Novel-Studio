@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Novel Studio v3.3.0 — user-local installer (no sudo required).
+# Novel Studio v3.4.0 — user-local installer (no sudo required).
 # Default: ~/.local/{bin,share}. Custom: install.sh --prefix DIR
 # installs DIR/bin, DIR/share/novel-studio, DIR/share/applications.
 # Safe to re-run (idempotent). Never touches user data ~/NovelStudio.
@@ -64,7 +64,7 @@ done
 command -v update-desktop-database >/dev/null 2>&1 && \
     update-desktop-database "$APPS_DIR" || true
 
-echo "Novel Studio v3.3.0 安装完成（prefix: $PREFIX）："
+echo "Novel Studio v3.4.0 安装完成（prefix: $PREFIX）："
 echo "  程序：    $BIN_DST"
 echo "  图标：    $ICONS_DST/"
 echo "  启动器：  $DESKTOP_DST"

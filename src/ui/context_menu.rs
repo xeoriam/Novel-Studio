@@ -131,7 +131,7 @@ impl NovelStudio {
             return div().into_any_element();
         };
         let (x, y, highlight) = (menu.x, menu.y, menu.highlight);
-        let mut panel = div()
+        let mut panel = floating_surface(t)
             .absolute()
             .left(px(x))
             .top(px(y))
@@ -139,11 +139,6 @@ impl NovelStudio {
             .flex()
             .flex_col()
             .p(px(space::S1))
-            .rounded(px(radius::LG))
-            .bg(t.bg_panel)
-            .border_1()
-            .border_color(t.border)
-            .shadow_md()
             .on_mouse_down(MouseButton::Left, cx.listener(|_, _, _, cx| {
                 cx.stop_propagation();
             }))
@@ -795,17 +790,12 @@ impl NovelStudio {
         if !has || self.context_menu.is_some() {
             return div().into_any_element();
         }
-        let mut bar = div()
+        let mut bar = floating_surface(t)
             .flex()
             .items_center()
             .gap(px(space::S1))
             .px(px(space::S2))
-            .py(px(space::S1))
-            .rounded(px(radius::MD))
-            .bg(t.bg_panel)
-            .border_1()
-            .border_color(t.border)
-            .shadow_md();
+            .py(px(space::S1));
 
         let item = |bar: Div, id: &'static str, label: &str, cx: &mut Context<Self>| {
             bar.child(
@@ -928,7 +918,7 @@ impl NovelStudio {
         } else {
             format!("{}/{}", self.find_current.map(|i| i + 1).unwrap_or(0), matches.len())
         };
-        div()
+        floating_surface(t)
             .absolute()
             .right(px(space::S3))
             .top(px(space::S3))
@@ -937,11 +927,6 @@ impl NovelStudio {
             .gap(px(space::S2))
             .px(px(space::S2))
             .py(px(space::S1))
-            .rounded(px(radius::MD))
-            .bg(t.bg_panel)
-            .border_1()
-            .border_color(t.border)
-            .shadow_md()
             .child(div().w(px(200.0)).child(Input::new(&self.find_input)))
             .child(
                 div()

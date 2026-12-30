@@ -11,6 +11,49 @@
    无头环境测不了，**任何自动化绿灯都不等于这一层通过**（v0.5.0 教训：
    Xvfb 冒烟只验了进程不崩，没验窗口显示，Wayland 特性缺失漏到了用户真机）。
 
+## v3.4.0（纹理质感与收口，2026-12-30）
+
+工程指导 docs/V3.4.0-工程指导.md。落地：纹理三要素
+全界面统一表面系统 SurfaceSpec（src/v3.rs 纯逻辑）——
+Container 容器颗粒（活动栏/Explorer/桌面条，确定性
+种子、GRAIN_CAP 上限）+ 顶高光/底暗线；Card 卡片
+边缘高光暗线 + shadow_sm；Floating 菜单/选区浮条/
+Ctrl+F 查找条/toast 统一浮层材质 + shadow_md；Paper
+纸面叠纸边线层数随强度（素净1/标准2/浓郁3）只画
+边缘、正文纤维因子上限 0.6 封顶；Drag 拖拽预览/
+拖拽卡 shadow_lg。强度三档素净/标准/浓郁设置页
+直选、默认标准，全界面同步（theme 全局纹理状态
+render 时同步，共享组件 card/floating_surface 读
+同一规格）。高对比纹理与阴影全关（补 v3.0 遗留
+卡片 shadow_sm），选择保留。V3 全程真机验收卡
+docs/V3-真机验收卡.md（A 字体/B 右键编辑/C AI
+写作/D AI 结构/E 纹理/F 数据更新，遗留降级清仓
+评估在卡末）。零 schema 变更，layout.json 沿用
+texture 可选字段；字体/右键/编辑/AI 保留。
+
+降级（如实）：GPUI 无 shader，颗粒/高光/叠纸边为
+程序化 canvas + 边框阴影近似；卡片不逐张铺颗粒
+（成本/噪声，靠边缘与阴影）；纸边描边近似、无真实
+不规则纸边几何；复刻预览 dashboard-dark.png 沿用
+旧图、html 已更新 v3.4 纹理三档演示（标注非真机
+截图）。
+
+验证（本机实跑 2026-12-30）：cargo test 280 passed /
+8 ignored（v3.3 基线 279 + surface_spec 统一/高对比
+全关/阴影阶梯/正文封顶 1）；release 构建 --version
+输出 novel-studio 3.4.0；cargo tree gpui_platform 含
+wayland,x11（ci-checks 内断言）；scripts/ci-checks.sh
+30 passed 0 failed；scripts/smoke.sh 19 passed
+0 failed（Xvfb 进程存活+示例落盘，不证明 Wayland
+窗口/IME/纹理观感）；scripts/bench.sh exit 0（四档
+预算内）；--contrast-audit 288 对未过 0；--doctor
+无严重问题（4 项环境警告）；临时 HOME 预编译包
+实测见 RELEASE-v3.4.0.md 包与校验节。
+
+待真机：三档纹理观感与全界面统一感、浓郁档正文
+可读、高对比纹理阴影全关与切回恢复、输入延迟/
+滚动帧率不回退（验收卡 E 节，A–D/F 一趟）。
+
 ## v3.3.0（AI 场景融合下·结构，2026-12-30）
 
 工程指导 docs/V3.3.0-工程指导.md。落地：每页各自 AI，

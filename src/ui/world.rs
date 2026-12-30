@@ -293,7 +293,7 @@ impl NovelStudio {
                     .border_2().border_color(
                         if dragging { t.amber } else { color_of(&n.group) })
                     .when(searching && !hit, |d| d.opacity(0.35))
-                    .when(dragging, |d| d.opacity(0.92).shadow_lg())
+                    .when(dragging, |d| d.opacity(0.92).when(crate::theme::surface(crate::v3::SurfaceKind::Drag).shadow != crate::v3::ShadowLevel::None, |d| d.shadow_lg()))
                     .flex().flex_col().items_center()
                     .cursor_grab().hover(|s| s.bg(t.bg_hover))
                     .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))

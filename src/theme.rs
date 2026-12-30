@@ -39,6 +39,36 @@ pub fn set_density(d: crate::v2::Density) {
         crate::v2::Density::Compact => 2,
     }, Ordering::Relaxed);
 }
+/// v3.4.0 unified surface texture state (0 clean / 1 standard
+/// / 2 rich + high-contrast flag), synced once per render like
+/// ui_scale/density so stateless shared components (`card`,
+/// floating surfaces) resolve the same SurfaceSpec without
+/// changing hundreds of call-site signatures.
+static TEXTURE: AtomicU32 = AtomicU32::new(1);
+static HIGH_CONTRAST: AtomicU32 = AtomicU32::new(0);
+pub fn set_texture(level: crate::v3::TextureLevel, high_contrast: bool) {
+    TEXTURE.store(match level {
+        crate::v3::TextureLevel::Clean => 0,
+        crate::v3::TextureLevel::Standard => 1,
+        crate::v3::TextureLevel::Rich => 2,
+    }, Ordering::Relaxed);
+    HIGH_CONTRAST.store(high_contrast as u32, Ordering::Relaxed);
+}
+pub fn texture_level() -> crate::v3::TextureLevel {
+    match TEXTURE.load(Ordering::Relaxed) {
+        0 => crate::v3::TextureLevel::Clean,
+        2 => crate::v3::TextureLevel::Rich,
+        _ => crate::v3::TextureLevel::Standard,
+    }
+}
+pub fn surface(kind: crate::v3::SurfaceKind) -> crate::v3::SurfaceSpec {
+    crate::v3::surface_spec(
+        texture_level(),
+        HIGH_CONTRAST.load(Ordering::Relaxed) != 0,
+        kind,
+    )
+}
+
 pub fn density_metrics() -> (f32, f32, f32, f32) {
     match DENSITY.load(Ordering::Relaxed) {
         1 => crate::v2::Density::Standard.metrics(),

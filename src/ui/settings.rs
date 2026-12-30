@@ -45,20 +45,26 @@ impl NovelStudio {
                     cx.notify();
                 })),
             );
-            // v3.0.0 texture strength (default standard; high
-            // contrast turns texture off, choice is kept).
-            row = row.child(
-                btn(t, "texture-cycle",
-                    format!("纹理：{}", self.texture.label()), false)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.texture = this.texture.next();
-                    this.status_msg = format!(
-                        "纹理：{}（正文区强度有上限，不压阅读）",
-                        this.texture.label());
-                    this.persist_layout();
-                    cx.notify();
-                })),
-            );
+            // v3.4.0 texture strength: three direct choices
+            // (default standard; high contrast turns texture
+            // off at render, choice is kept). Applies to the
+            // unified surface system: containers/cards/menus/
+            // floating bars/paper edge; body fibre capped.
+            for level in crate::v3::TextureLevel::ALL {
+                row = row.child(
+                    btn(t, SharedString::from(format!("texture-{}", level.id())),
+                        format!("纹理·{}", level.label()),
+                        self.texture == level)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.texture = level;
+                        this.status_msg = format!(
+                            "纹理：{}（全界面表面统一，正文区强度有上限，不压阅读；高对比自动关）",
+                            level.label());
+                        this.persist_layout();
+                        cx.notify();
+                    })),
+                );
+            }
             page = page.child(
                 card(t).child(section_title(t, "外观 Appearance · 密度 Density · 纹理 Texture"))
                     .child(row)

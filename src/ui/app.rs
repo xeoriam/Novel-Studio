@@ -162,7 +162,7 @@ pub(crate) struct SceneDrag { pub(crate) scene_id: String, pub(crate) title: Str
 impl Render for SceneDrag {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div().px(px(10.0)).py(px(6.0)).rounded(px(radius::MD))
-            .bg(rgb(0x272b35)).text_color(rgb(0xe5e7eb)).shadow_md()
+            .bg(rgb(0x272b35)).text_color(rgb(0xe5e7eb)).when(crate::theme::surface(crate::v3::SurfaceKind::Drag).shadow != crate::v3::ShadowLevel::None, |d| d.shadow_lg())
             .text_size(px(crate::theme::scaled_text(text_size::SM)))
             .child(format!("⠿ {}", self.title))
     }
@@ -178,7 +178,7 @@ pub(crate) struct BinderDrag {
 impl Render for BinderDrag {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div().px(px(10.0)).py(px(6.0)).rounded(px(radius::MD))
-            .bg(rgb(0x272b35)).text_color(rgb(0xe5e7eb)).shadow_md()
+            .bg(rgb(0x272b35)).text_color(rgb(0xe5e7eb)).when(crate::theme::surface(crate::v3::SurfaceKind::Drag).shadow != crate::v3::ShadowLevel::None, |d| d.shadow_lg())
             .text_size(px(crate::theme::scaled_text(text_size::SM)))
             .child(format!("⠿ {}", self.title))
     }
@@ -188,7 +188,7 @@ pub(crate) struct TabDrag { pub(crate) index: usize, pub(crate) title: String }
 impl Render for TabDrag {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div().px(px(10.0)).py(px(4.0)).rounded(px(radius::MD))
-            .bg(rgb(0x272b35)).text_color(rgb(0xe5e7eb)).shadow_md()
+            .bg(rgb(0x272b35)).text_color(rgb(0xe5e7eb)).when(crate::theme::surface(crate::v3::SurfaceKind::Drag).shadow != crate::v3::ShadowLevel::None, |d| d.shadow_lg())
             .text_size(px(crate::theme::scaled_text(text_size::SM)))
             .child(self.title.clone())
     }
@@ -198,7 +198,7 @@ pub(crate) struct EventDrag { pub(crate) event_id: String, pub(crate) title: Str
 impl Render for EventDrag {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div().px(px(10.0)).py(px(4.0)).rounded(px(radius::LG))
-            .bg(rgb(0x9288e8)).text_color(rgb(0x17191f)).shadow_md()
+            .bg(rgb(0x9288e8)).text_color(rgb(0x17191f)).when(crate::theme::surface(crate::v3::SurfaceKind::Drag).shadow != crate::v3::ShadowLevel::None, |d| d.shadow_lg())
             .text_size(px(crate::theme::scaled_text(text_size::SM)))
             .child(self.title.clone())
     }
@@ -2149,6 +2149,7 @@ impl Render for NovelStudio {
         // v2.0.0: whole-UI font scale + density + background jobs.
         crate::theme::set_ui_scale(self.a11y.ui_scale);
         crate::theme::set_density(self.density);
+        crate::theme::set_texture(self.texture, self.a11y.high_contrast);
         window.set_rem_size(px(16.0 * self.a11y.ui_scale.clamp(0.8, 2.0)));
         self.poll_job();
         self.toasts.prune(store::now_secs_pub());

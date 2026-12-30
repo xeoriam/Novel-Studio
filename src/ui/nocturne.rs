@@ -217,7 +217,11 @@ impl NovelStudio {
             return div().into_any_element();
         }
         let specks = crate::v3::container_grain(level, seed);
-        let highlight = level.edge_highlight_alpha();
+        // v3.4.0: edge alphas from the unified Container spec.
+        let cspec = crate::v3::surface_spec(
+            level, false, crate::v3::SurfaceKind::Container);
+        let highlight = cspec.edge_highlight;
+        let shade = cspec.edge_shade;
         gpui::canvas(
             move |bounds, _, _| (bounds, specks),
             move |_, (bounds, specks), window, _| {
@@ -232,6 +236,13 @@ impl NovelStudio {
                 b.line_to(point(ox + px(w), oy + px(0.5)));
                 if let Ok(p) = b.build() {
                     window.paint_path(p, gpui::white().opacity(highlight));
+                }
+                // 1px bottom shade: the other half of edge thickness.
+                let mut b = PathBuilder::stroke(px(1.0));
+                b.move_to(point(ox, oy + px(h - 0.5)));
+                b.line_to(point(ox + px(w), oy + px(h - 0.5)));
+                if let Ok(p) = b.build() {
+                    window.paint_path(p, gpui::black().opacity(shade));
                 }
                 for g in &specks {
                     let (x, y) = (g.x * w, g.y * h);
@@ -289,6 +300,13 @@ impl NovelStudio {
         };
         let ruled = spec.ruled;
         let line_color: Hsla = rgb(spec.line_color).into();
+        // v3.4.0 stacked-paper edge: layers/alphas from the
+        // unified Paper spec (0 under high contrast). Edge
+        // lines only, never over the reading column.
+        let pspec = crate::theme::surface(crate::v3::SurfaceKind::Paper);
+        let paper_layers = pspec.paper_edge_layers;
+        let paper_highlight = pspec.edge_highlight;
+        let paper_shade = pspec.edge_shade;
         gpui::canvas(
             move |bounds, _, _| (bounds, fibers, lamps, dust),
             move |_, (bounds, fibers, lamps, dust), window, _| {
@@ -385,6 +403,30 @@ impl NovelStudio {
                         window.paint_path(p, gpui::white().opacity(*a * 0.5));
                     }
                 }
+                // v3.4.0 stacked-paper edge lines: inset
+                // rectangles fading inward + stronger bottom
+                // shade, giving the sheet visible thickness.
+                for layer in 0..paper_layers {
+                    let inset = 1.0 + layer as f32 * 1.5;
+                    let fade = 1.0 - layer as f32 * 0.3;
+                    let mut b = PathBuilder::stroke(px(1.0));
+                    b.move_to(point(ox + px(inset), oy + px(inset)));
+                    b.line_to(point(ox + px(w - inset), oy + px(inset)));
+                    b.line_to(point(ox + px(w - inset), oy + px(h - inset)));
+                    b.line_to(point(ox + px(inset), oy + px(h - inset)));
+                    b.line_to(point(ox + px(inset), oy + px(inset)));
+                    if let Ok(p) = b.build() {
+                        window.paint_path(p,
+                            gpui::white().opacity(paper_highlight * fade));
+                    }
+                    let mut b = PathBuilder::stroke(px(1.0));
+                    b.move_to(point(ox + px(inset), oy + px(h - inset - 0.5)));
+                    b.line_to(point(ox + px(w - inset), oy + px(h - inset - 0.5)));
+                    if let Ok(p) = b.build() {
+                        window.paint_path(p,
+                            gpui::black().opacity(paper_shade * fade));
+                    }
+                }
                 // ageing vignette corners
                 if aging > 0.0 {
                     for (cx, cy) in [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)] {
@@ -441,7 +483,8 @@ impl NovelStudio {
             .bg(rgb(palette.wood))
             .border_1()
             .border_color(rgb(palette.border))
-            .shadow_sm()
+            .when(crate::theme::surface(crate::v3::SurfaceKind::Card).shadow
+                != crate::v3::ShadowLevel::None, |d| d.shadow_sm())
             .overflow_hidden()
             .child(self.container_grain_canvas(0xde57))
             // platen roller (dark rubber) + matte end knobs

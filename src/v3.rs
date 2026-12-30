@@ -77,7 +77,6 @@ pub mod radius {
 
 /// Layered-shadow levels: card < floating < drag. GPUI shadow
 /// helpers map 1:1 (shadow_sm/md/lg); high contrast uses none.
-#[allow(dead_code)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ShadowLevel {
     None,
@@ -86,7 +85,6 @@ pub enum ShadowLevel {
     Drag,
 }
 
-#[allow(dead_code)]
 pub fn shadow_level(high_contrast: bool, floating: bool, dragging: bool) -> ShadowLevel {
     if high_contrast {
         ShadowLevel::None
@@ -251,6 +249,109 @@ pub fn container_grain(level: TextureLevel, seed: u64) -> Vec<GrainSpeck> {
         .collect()
 }
 
+// ------------------------------------------------- v3.4 surface system
+
+/// v3.4.0 unified surface kinds: every visible surface in the
+/// app resolves its texture through `surface_spec`, so the
+/// three texture elements (micro grain/fibre, layered shadow,
+/// edge thickness) read as one material language instead of
+/// per-file hand-written shadow/border choices.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SurfaceKind {
+    /// Large container faces (activity bar / explorer / desk
+    /// strip): the only surfaces that carry container grain.
+    Container,
+    /// Cards/panels: edge highlight+shade and card shadow;
+    /// no per-card grain (cost and noise, guidance §3).
+    Card,
+    /// Menus, selection toolbar, find bar, toasts, popovers.
+    Floating,
+    /// Manuscript paper: fibres via paper_fibers (body cap),
+    /// stacked-paper edge lines, floating-level shadow.
+    Paper,
+    /// Drag previews / dragging cards.
+    Drag,
+}
+
+/// Resolved texture for one surface at one strength level.
+/// All alphas are 0 and shadow is None under high contrast.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct SurfaceSpec {
+    pub grain_count: usize,
+    pub grain_alpha_max: f32,
+    pub edge_highlight: f32,
+    pub edge_shade: f32,
+    pub shadow: ShadowLevel,
+    pub paper_edge_layers: usize,
+}
+
+pub fn surface_spec(
+    level: TextureLevel,
+    high_contrast: bool,
+    kind: SurfaceKind,
+) -> SurfaceSpec {
+    if high_contrast {
+        return SurfaceSpec {
+            grain_count: 0,
+            grain_alpha_max: 0.0,
+            edge_highlight: 0.0,
+            edge_shade: 0.0,
+            shadow: ShadowLevel::None,
+            paper_edge_layers: 0,
+        };
+    }
+    let strength = level.container_strength();
+    let highlight = level.edge_highlight_alpha();
+    match kind {
+        SurfaceKind::Container => SurfaceSpec {
+            grain_count: ((GRAIN_CAP as f32) * strength) as usize,
+            grain_alpha_max: 0.14 * strength,
+            edge_highlight: highlight,
+            edge_shade: highlight * 0.55,
+            shadow: ShadowLevel::None,
+            paper_edge_layers: 0,
+        },
+        SurfaceKind::Card => SurfaceSpec {
+            grain_count: 0,
+            grain_alpha_max: 0.0,
+            edge_highlight: highlight,
+            edge_shade: highlight * 0.55,
+            shadow: ShadowLevel::Card,
+            paper_edge_layers: 0,
+        },
+        SurfaceKind::Floating => SurfaceSpec {
+            grain_count: 0,
+            grain_alpha_max: 0.0,
+            edge_highlight: highlight,
+            edge_shade: highlight * 0.55,
+            shadow: ShadowLevel::Floating,
+            paper_edge_layers: 0,
+        },
+        SurfaceKind::Paper => SurfaceSpec {
+            // Paper grain is paper_fibers under the body cap,
+            // never container grain over reading text.
+            grain_count: 0,
+            grain_alpha_max: 0.0,
+            edge_highlight: highlight,
+            edge_shade: highlight * 0.7,
+            shadow: ShadowLevel::Floating,
+            paper_edge_layers: match level {
+                TextureLevel::Clean => 1,
+                TextureLevel::Standard => 2,
+                TextureLevel::Rich => 3,
+            },
+        },
+        SurfaceKind::Drag => SurfaceSpec {
+            grain_count: 0,
+            grain_alpha_max: 0.0,
+            edge_highlight: highlight,
+            edge_shade: highlight * 0.55,
+            shadow: ShadowLevel::Drag,
+            paper_edge_layers: 0,
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -323,6 +424,47 @@ mod tests {
             assert!((0.0..=1.0).contains(&g.x) && (0.0..=1.0).contains(&g.y));
             assert!(g.alpha <= 0.14);
         }
+    }
+
+    #[test]
+    fn surface_spec_unifies_texture_and_high_contrast_kills_it() {
+        use SurfaceKind::*;
+        for level in TextureLevel::ALL {
+            for kind in [Container, Card, Floating, Paper, Drag] {
+                let hc = surface_spec(level, true, kind);
+                assert_eq!(hc.grain_count, 0);
+                assert_eq!(hc.edge_highlight, 0.0);
+                assert_eq!(hc.edge_shade, 0.0);
+                assert_eq!(hc.shadow, ShadowLevel::None);
+                assert_eq!(hc.paper_edge_layers, 0);
+            }
+        }
+        // grain lives on containers only; cards/floating/paper
+        // carry edge + shadow instead (cost/noise division).
+        let c = surface_spec(TextureLevel::Standard, false, Container);
+        assert!(c.grain_count > 0 && c.grain_count <= GRAIN_CAP);
+        for kind in [Card, Floating, Paper, Drag] {
+            assert_eq!(
+                surface_spec(TextureLevel::Rich, false, kind).grain_count, 0);
+        }
+        // shadow ladder card < floating < drag; paper floats.
+        assert_eq!(surface_spec(TextureLevel::Standard, false, Card).shadow,
+            ShadowLevel::Card);
+        assert_eq!(surface_spec(TextureLevel::Standard, false, Floating).shadow,
+            ShadowLevel::Floating);
+        assert_eq!(surface_spec(TextureLevel::Standard, false, Paper).shadow,
+            ShadowLevel::Floating);
+        assert_eq!(surface_spec(TextureLevel::Standard, false, Drag).shadow,
+            ShadowLevel::Drag);
+        // strength ladder: edge + paper layers grow, body cap holds.
+        let clean = surface_spec(TextureLevel::Clean, false, Paper);
+        let rich = surface_spec(TextureLevel::Rich, false, Paper);
+        assert!(rich.edge_highlight > clean.edge_highlight);
+        assert!(rich.paper_edge_layers > clean.paper_edge_layers);
+        assert_eq!(TextureLevel::Rich.body_fiber_factor(),
+            TextureLevel::Standard.body_fiber_factor());
+        assert!(surface_spec(TextureLevel::Rich, false, Container).grain_count
+            > surface_spec(TextureLevel::Clean, false, Container).grain_count);
     }
 
     #[test]

@@ -40,7 +40,7 @@ pub(crate) use scene_ai::{SceneAiPhase, SceneAiState};
 pub(crate) use struct_ai::StructAiState;
 pub(crate) use crate::commands::ObjectKind;
 #[allow(unused_imports)]
-pub(crate) use components::{btn, card, empty_state, field_label, fold_header, lucide, page_header, pager, pressed_binding, section_title};
+pub(crate) use components::{btn, card, empty_state, floating_surface, field_label, fold_header, lucide, page_header, pager, pressed_binding, section_title};
 pub(crate) use graph_view::{GraphViewState, chip_keys, graph_state_with_positions};
 pub(crate) use pro::ProUi;
 pub(crate) use supplement::SupplementUi;
