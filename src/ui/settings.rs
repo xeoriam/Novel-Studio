@@ -101,7 +101,7 @@ impl NovelStudio {
                     }))))
                 .child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
                     .text_color(t.text_muted).child(
-                    "正文/场景/人物/设定/情节/素材/时间线/标签/Research/画布均可右键（↑↓+Enter 或点击，Esc 关闭）；选中正文浮现选区浮条（含 AI 润色/扩写/查一致性，场景内就地 Diff 确认）；无选区右键或段落旁入口可 AI 续写本段；上下文自动组装并明示可增删，服从项目 AI 可读范围；Ctrl+F 当前场景查找；Alt+点击多光标、Alt+Shift 拖拽列选；选区内拖动移动文字、Ctrl 拖动复制。输入法组词期配对/智能标点自动让路。")),
+                    "正文/场景/人物/设定/情节/素材/时间线/标签/Research/画布均可右键（↑↓+Enter 或点击，Esc 关闭）；选中正文浮现选区浮条（含 AI 润色/扩写/查一致性，场景内就地 Diff 确认）；无选区右键或段落旁入口可 AI 续写本段；上下文自动组装并明示可增删，服从项目 AI 可读范围；Ctrl+F 当前场景查找（全匹配高亮）；选区浮条跟随选区，格式标记弱化、加粗斜体真渲染，Focus 模式非当前段落变暗，拖拽文本有插入线；Alt+点击多光标、Alt+Shift 拖拽列选；选区内拖动移动文字、Ctrl 拖动复制。输入法组词期配对/智能标点自动让路。")),
         );
         // v1.1.0 Studio parameter panel (Nocturne Desk)
         page = page.child(self.studio_panel(t, cx));

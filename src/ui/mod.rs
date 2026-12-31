@@ -68,7 +68,7 @@ pub(crate) use gpui::prelude::*;
 #[allow(unused_imports)]
 pub(crate) use gpui::*;
 #[allow(unused_imports)]
-pub(crate) use gpui_component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
+pub(crate) use gpui_component::input::{Input, InputEvent, InputState, TextDecoration, Textarea, TextareaState};
 #[allow(unused_imports)]
 pub(crate) use gpui_component::theme::{Theme, ThemeMode};
 #[allow(unused_imports)]

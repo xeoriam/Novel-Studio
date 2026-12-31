@@ -45,6 +45,8 @@ pub(crate) struct TextDragState {
     pub(crate) copy: bool,
     pub(crate) dragging: bool,
     pub(crate) click_offset: usize,
+    /// v4.0.0 live drop offset for the insertion line.
+    pub(crate) insert_offset: Option<usize>,
 }
 
 impl NovelStudio {
@@ -776,17 +778,18 @@ impl NovelStudio {
 
     // ------------------------------------------------ selection toolbar
 
-    /// Floating selection toolbar (zh manuscript): format +
-    /// scene AI (polish/expand/consistency) + annotate. Rendered only with a non-empty
-    /// selection, pinned top-centre of the editor area: the
-    /// engine reports selection bounds in window coordinates
-    /// and there is no parent-bounds callback to convert them
-    /// reliably, so following the selection exactly is an
-    /// honest degradation (guidance §3), not faked.
+    /// Floating selection toolbar: format + scene AI
+    /// (polish/expand/consistency, zh) + annotate. v4.0.0:
+    /// follows the selection via engine geometry
+    /// (`range_to_bounds`, window coords) + gpui `anchored`;
+    /// falls back to top-centre when geometry is unavailable
+    /// (not laid out yet / selection scrolled away) — stated,
+    /// not faked. English gets format/annotate (AI stays
+    /// zh-only, existing degradation).
     pub(crate) fn selection_toolbar(
-        &self, t: &Tokens, cx: &mut Context<Self>,
+        &self, t: &Tokens, lang: &str, cx: &mut Context<Self>,
     ) -> AnyElement {
-        let (has, words, _, _) = self.selection_info("zh", cx);
+        let (has, words, _, _) = self.selection_info(lang, cx);
         if !has || self.context_menu.is_some() {
             return div().into_any_element();
         }
@@ -797,7 +800,9 @@ impl NovelStudio {
             .px(px(space::S2))
             .py(px(space::S1));
 
+        let lang_owned = lang.to_string();
         let item = |bar: Div, id: &'static str, label: &str, cx: &mut Context<Self>| {
+            let lang_owned = lang_owned.clone();
             bar.child(
                 div()
                     .id(id)
@@ -810,7 +815,7 @@ impl NovelStudio {
                     .text_color(t.text_primary)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         let target = MenuTarget {
-                            lang: "zh".into(), ..Default::default()
+                            lang: lang_owned.clone(), ..Default::default()
                         };
                         this.run_command(
                             ObjectKind::ManuscriptSelection, &target, id, window, cx);
@@ -822,10 +827,12 @@ impl NovelStudio {
         bar = item(bar, "format-italic", "I 斜体", cx);
         bar = item(bar, "format-quote", "「」", cx);
         bar = item(bar, "format-book", "《》", cx);
-        bar = bar.child(div().w(px(1.0)).h(px(18.0)).bg(t.border));
-        bar = item(bar, "ai-polish", "AI 润色", cx);
-        bar = item(bar, "ai-expand", "AI 扩写", cx);
-        bar = item(bar, "ai-consistency", "AI 查一致性", cx);
+        if lang == "zh" {
+            bar = bar.child(div().w(px(1.0)).h(px(18.0)).bg(t.border));
+            bar = item(bar, "ai-polish", "AI 润色", cx);
+            bar = item(bar, "ai-expand", "AI 扩写", cx);
+            bar = item(bar, "ai-consistency", "AI 查一致性", cx);
+        }
         bar = bar.child(div().w(px(1.0)).h(px(18.0)).bg(t.border));
         bar = item(bar, "annotate", "批注", cx);
         let bar = bar.child(
@@ -835,6 +842,23 @@ impl NovelStudio {
                 .text_color(t.text_muted)
                 .child(format!("{words} 字")),
         );
+        // Follow the selection when geometry is available.
+        let body = self.body_entity(lang);
+        let range = body.read(cx).selected_range();
+        if let Some(bounds) = body.read(cx).range_to_bounds(&range) {
+            let (cx_centre, y, _above) = crate::editor_kernel::toolbar_anchor(
+                bounds.origin.x.as_f32(), bounds.origin.y.as_f32(),
+                bounds.size.width.as_f32(), bounds.size.height.as_f32(),
+                38.0,
+            );
+            return deferred(
+                anchored()
+                    .position(point(px(cx_centre), px(y)))
+                    .anchor(Anchor::TopCenter)
+                    .child(bar),
+            )
+            .into_any_element();
+        }
         div()
             .absolute()
             .top(px(space::S3))
@@ -1073,6 +1097,7 @@ impl NovelStudio {
                 copy: event.modifiers.control,
                 dragging: false,
                 click_offset: offset,
+                insert_offset: None,
             });
             body.update(cx, |s, cx| s.focus(window, cx));
             return true;
@@ -1083,19 +1108,175 @@ impl NovelStudio {
     pub(crate) fn editor_mouse_move(
         &mut self, event: &MouseMoveEvent, cx: &mut Context<Self>,
     ) {
-        if let Some(drag) = &mut self.text_drag {
-            let dx = event.position.x.as_f32() - drag.start_x;
-            let dy = event.position.y.as_f32() - drag.start_y;
-            if !drag.dragging && (dx * dx + dy * dy) > 16.0 {
-                drag.dragging = true;
-                self.status_msg = if drag.copy {
-                    "拖拽复制选中文字：松开落点".into()
-                } else {
-                    "拖拽移动选中文字（Ctrl 拖动为复制）：松开落点".into()
-                };
-                cx.notify();
+        let Some(drag) = &mut self.text_drag else { return };
+        let dx = event.position.x.as_f32() - drag.start_x;
+        let dy = event.position.y.as_f32() - drag.start_y;
+        if !drag.dragging && (dx * dx + dy * dy) > 16.0 {
+            drag.dragging = true;
+            self.status_msg = if drag.copy {
+                "拖拽复制选中文字：松开落点".into()
+            } else {
+                "拖拽移动选中文字（Ctrl 拖动为复制）：松开落点".into()
+            };
+        }
+        let dragging = drag.dragging;
+        let lang = drag.lang.clone();
+        if dragging {
+            // v4.0.0 insertion line follows the drop offset.
+            let body = self.body_entity(&lang);
+            let (offset, _) = body.read(cx)
+                .index_for_mouse_position(event.position);
+            if let Some(drag) = &mut self.text_drag {
+                if drag.insert_offset != Some(offset) {
+                    drag.insert_offset = Some(offset);
+                    cx.notify();
+                }
             }
         }
+    }
+
+    /// v4.0.0 drag insertion line: a thin anchored bar at the
+    /// drop offset's rendered bounds. Hidden when the drop
+    /// point is inside the dragged selection (no-op drop).
+    pub(crate) fn drag_insert_line(
+        &self, t: &Tokens, lang: &str, cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(drag) = &self.text_drag else {
+            return div().into_any_element();
+        };
+        if !drag.dragging || drag.lang != lang {
+            return div().into_any_element();
+        }
+        let Some(offset) = drag.insert_offset else {
+            return div().into_any_element();
+        };
+        if drag.sel.start < offset && offset < drag.sel.end {
+            return div().into_any_element();
+        }
+        let body = self.body_entity(lang);
+        let Some(bounds) = body.read(cx).range_to_bounds(&(offset..offset))
+        else {
+            return div().into_any_element();
+        };
+        deferred(
+            anchored()
+                .position(point(bounds.origin.x, bounds.origin.y))
+                .anchor(Anchor::TopLeft)
+                .child(
+                    div()
+                        .w(px(2.0))
+                        .h(bounds.size.height)
+                        .rounded(px(1.0))
+                        .bg(t.accent),
+                ),
+        )
+        .into_any_element()
+    }
+
+    /// v4.0.0 decoration sync: markdown marker weakening +
+    /// true bold/italic, Ctrl+F all-match highlight, focus
+    /// paragraph dim, fresh-ink. Signature-guarded so the
+    /// observe -> set_decorations -> notify cycle terminates.
+    pub(crate) fn sync_decorations(
+        &mut self, lang: &str, cx: &mut Context<Self>,
+    ) {
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::{Hash, Hasher};
+        let body = self.body_entity(lang);
+        let (text, caret, composing) = {
+            let s = body.read(cx);
+            (s.value().to_string(), s.selected_range().start, s.is_composing())
+        };
+        let find_query = if self.find_open && self.find_lang == lang {
+            self.find_input.read(cx).value().to_string()
+        } else {
+            String::new()
+        };
+        let ink_range = match &self.ink {
+            Some((l, r, at)) if l == lang
+                && at.elapsed() < std::time::Duration::from_millis(550) =>
+            {
+                Some(r.clone())
+            }
+            _ => None,
+        };
+        let mut h = DefaultHasher::new();
+        text.hash(&mut h);
+        caret.hash(&mut h);
+        self.focus_mode.hash(&mut h);
+        find_query.hash(&mut h);
+        self.find_current.hash(&mut h);
+        ink_range.hash(&mut h);
+        let sig = h.finish();
+        let slot = if lang == "en" { &mut self.deco_sig_en } else { &mut self.deco_sig_zh };
+        if *slot == sig {
+            return;
+        }
+        *slot = sig;
+
+        let tokens = if self.a11y.high_contrast {
+            Tokens::appearance(crate::v2::Appearance::HighContrast)
+        } else {
+            Tokens::appearance(self.appearance)
+        };
+        let ink: Hsla = rgb(crate::nocturne::paper_spec(
+            self.nocturne.paper_kind()).ink).into();
+        let mut decos: Vec<TextDecoration> = Vec::new();
+        // Focus dim first (later decorations win per property).
+        if self.focus_mode && lang == "zh" {
+            for r in crate::editor_kernel::dim_ranges(&text, caret) {
+                decos.push(TextDecoration::new(r, HighlightStyle {
+                    fade_out: Some(0.55),
+                    ..Default::default()
+                }));
+            }
+        }
+        for d in crate::editor_kernel::markdown_decorations(&text) {
+            use crate::editor_kernel::DecoKind as K;
+            let style = match d.kind {
+                K::Marker => HighlightStyle {
+                    fade_out: Some(0.45),
+                    ..Default::default()
+                },
+                K::Bold | K::Heading => HighlightStyle {
+                    font_weight: Some(FontWeight::BOLD),
+                    ..Default::default()
+                },
+                K::Italic | K::Quote => HighlightStyle {
+                    font_style: Some(FontStyle::Italic),
+                    ..Default::default()
+                },
+                K::Code => HighlightStyle {
+                    background_color: Some(Hsla { a: 0.14, ..tokens.accent }),
+                    ..Default::default()
+                },
+            };
+            decos.push(TextDecoration::new(d.range, style));
+        }
+        if !find_query.is_empty() {
+            let matches = find_matches(&text, &find_query);
+            for (i, m) in matches.iter().enumerate() {
+                let current = self.find_current == Some(i);
+                decos.push(TextDecoration::new(m.clone(), HighlightStyle {
+                    background_color: Some(Hsla {
+                        a: if current { 0.55 } else { 0.28 },
+                        ..tokens.amber
+                    }),
+                    ..Default::default()
+                }));
+            }
+        }
+        if let Some(r) = ink_range {
+            if !composing && r.end <= text.len() {
+                decos.push(TextDecoration::new(r, HighlightStyle {
+                    color: Some(tokens.accent),
+                    font_weight: Some(FontWeight::BOLD),
+                    ..Default::default()
+                }));
+            }
+        }
+        let _ = ink;
+        body.update(cx, |s, cx| s.set_decorations(decos, cx));
     }
 
     pub(crate) fn editor_mouse_up(

@@ -416,6 +416,12 @@ pub(crate) struct NovelStudio {
     pub(crate) find_current: Option<usize>,
     pub(crate) find_input: Entity<InputState>,
     pub(crate) text_drag: Option<TextDragState>,
+    /// v4.0.0 editor-kernel decoration signatures (guard
+    /// against observe->set_decorations notify loops) and the
+    /// fresh-ink decoration (lang, range, set-at).
+    pub(crate) deco_sig_zh: u64,
+    pub(crate) deco_sig_en: u64,
+    pub(crate) ink: Option<(String, std::ops::Range<usize>, std::time::Instant)>,
     pub(crate) auto_pair: bool,
     pub(crate) smart_punct: bool,
     /// v3.2.0 scene-embedded AI panel state (Manuscript).
@@ -700,6 +706,34 @@ impl NovelStudio {
         subs.push(
             cx.subscribe(&body_zh, |this, state, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
+                    // v4.0.0 fresh-ink decoration (never while
+                    // IME composing; decoration only).
+                    {
+                        let st = state.read(cx);
+                        if !st.is_composing() {
+                            let caret = st.selected_range().start;
+                            let text = st.value().to_string();
+                            if let Some(r) = crate::editor_kernel::ink_range(&text, caret) {
+                                this.ink = Some(("zh".into(), r, std::time::Instant::now()));
+                                this.deco_sig_zh = 0;
+                                // Expire the ink decoration.
+                                cx.spawn(async move |this, cx| {
+                                    cx.background_executor()
+                                        .timer(std::time::Duration::from_millis(600))
+                                        .await;
+                                    let _ = this.update(cx, |this, cx| {
+                                        if this.ink.as_ref().is_some_and(|(_, _, at)|
+                                            at.elapsed() >= std::time::Duration::from_millis(550))
+                                        {
+                                            this.ink = None;
+                                            this.deco_sig_zh = 0;
+                                            this.sync_decorations("zh", cx);
+                                        }
+                                    });
+                                }).detach();
+                            }
+                        }
+                    }
                     if let Some(scene_id) = this.sel_scene.clone() {
                         let text = state.read(cx).value().to_string();
                         this.desk_feedback(&text);
@@ -814,6 +848,15 @@ impl NovelStudio {
                 }
                 cx.notify();
             }
+        }));
+        // v4.0.0 editor-kernel decorations: observe both
+        // bodies (text/caret/selection changes) and re-sync;
+        // signature guard inside terminates the notify cycle.
+        subs.push(cx.observe(&body_zh, |this, _, cx| {
+            this.sync_decorations("zh", cx);
+        }));
+        subs.push(cx.observe(&body_en, |this, _, cx| {
+            this.sync_decorations("en", cx);
         }));
         subs.push(cx.subscribe(&outliner_filter, |_, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
@@ -1035,6 +1078,9 @@ impl NovelStudio {
             find_current: None,
             find_input,
             text_drag: None,
+            deco_sig_zh: 0,
+            deco_sig_en: 0,
+            ink: None,
             auto_pair: layout_cfg.auto_pair,
             smart_punct: layout_cfg.smart_punct,
             scene_ai: None,

@@ -11,6 +11,33 @@
    无头环境测不了，**任何自动化绿灯都不等于这一层通过**（v0.5.0 教训：
    Xvfb 冒烟只验了进程不崩，没验窗口显示，Wayland 特性缺失漏到了用户真机）。
 
+## v4.0.0（编辑器内核探针与升级，2026-12-31）
+
+工程指导 docs/V4.0.0-工程指导.md。探针证据：查
+gpui-base 1.1.0 源码，Textarea/Editor 同引擎
+（InputBaseState<M>），range_to_bounds/cursor_bounds/
+hit_test 几何与 TextareaState::set_decorations 文本
+装饰（HighlightStyle color/background/weight/style/
+fade_out）均公开；Editor 独有仅几何装饰集合/行装饰/
+诊断/LSP。裁决不换模式不自绘。落地：浮条 anchored
+跟随选区（几何不可得回退顶部，英文新增浮条）、
+Ctrl+F 全匹配高亮、标记弱化+加粗斜体标题真渲染、
+Focus 非当前段 fade_out 变暗、拖拽插入线、逐字墨效
+装饰近似（550ms，组词期不触发）。纯逻辑
+src/editor_kernel.rs 单测 6，装饰上限 4000，签名守卫。
+
+降级（如实）：标记字形仍占位非真隐形；墨效为装饰
+近似非逐字 alpha；浮条几何取上一帧布局，滚动中
+可能一帧滞后；复刻预览 dashboard-dark.png 沿用旧图。
+
+验证（本机实跑 2026-12-31）：见 RELEASE-v4.0.0.md
+包与校验节（cargo test/release/Wayland/ci/smoke/
+bench/对比度/doctor/临时 HOME）。
+
+待真机：浮条跟随手感与贴顶翻转、查找高亮观感、
+标记弱化可读性、Focus 变暗程度、插入线位置、
+墨效观感、fcitx5 组词期无干扰、长场景输入延迟。
+
 ## v3.4.0（纹理质感与收口，2026-12-30）
 
 工程指导 docs/V3.4.0-工程指导.md。落地：纹理三要素

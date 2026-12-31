@@ -243,7 +243,7 @@ pub fn run_doctor() -> i32 {
         line("警告", format!("对比度审计: {failed} 对未达 4.5:1（--contrast-audit 看明细）"));
     }
     line("好", format!(
-        "v3.4.0 纹理质感与收口: 纹理三要素全界面统一表面系统（容器颗粒/卡片菜单浮层边缘高光暗线/纸面叠纸边线/层叠阴影），素净/标准/浓郁三档直选默认标准，正文纤维上限封顶、高对比纹理阴影全关；v3.3 结构 AI、v3.2 写作 AI、v3.1 右键编辑、舒适档字体保留；V3 真机验收卡 docs/V3-真机验收卡.md；音效真实录音 {} 组已接入（CC BY 4.0 Erika 5），{} 组未接入事件静音不合成",
+        "v4.0.0 编辑器内核: 探针裁决不换 Editor 不自绘，Textarea 同引擎接通几何与装饰 API——选区浮条跟随选区（英文正文亦有）、Ctrl+F 全匹配高亮、格式标记弱化+加粗斜体真渲染、Focus 当前段落聚焦变暗、拖拽插入线、逐字墨效装饰近似；v3.4 纹理、v3.3 结构 AI、v3.2 写作 AI、v3.1 右键编辑、舒适档字体保留；音效真实录音 {} 组已接入（CC BY 4.0 Erika 5），{} 组未接入事件静音不合成",
         crate::nocturne::SOUND_REGISTRY.iter().filter(|s| s.bundled).count(),
         crate::nocturne::SOUND_REGISTRY.iter().filter(|s| !s.bundled).count()));
     line("好", "更新检查: 打开时自动提醒（默认开，可关；只提醒不自动安装，失败静默）+ 手动 --check-update <清单.json>".into());

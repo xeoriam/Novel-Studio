@@ -415,7 +415,8 @@ impl NovelStudio {
                                     .child(Textarea::new(&self.body_zh).h_full()),
                             ),
                     )
-                    .child(self.selection_toolbar(t, cx))
+                    .child(self.selection_toolbar(t, "zh", cx))
+                    .child(self.drag_insert_line(t, "zh", cx))
                     .child(self.find_bar(t, "zh", cx)),
             )
             .child(self.smarttype_bar(t, cx));
@@ -519,6 +520,8 @@ impl NovelStudio {
                                         .child(Textarea::new(&self.body_en).h_full()),
                                 ),
                         )
+                        .child(self.selection_toolbar(t, "en", cx))
+                        .child(self.drag_insert_line(t, "en", cx))
                         .child(self.find_bar(t, "en", cx)),
                 );
             page = page.child(
