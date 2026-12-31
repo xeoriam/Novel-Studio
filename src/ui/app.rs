@@ -2046,7 +2046,7 @@ impl NovelStudio {
         // v2.2.0 material-card positions (layout.json only,
         // per-project key); preserve other projects' entries.
         for (k, v) in cfg.graph_positions.iter() {
-            if k.starts_with("research:") {
+            if k.starts_with("research:") || k.starts_with("project:") {
                 positions.entry(k.clone()).or_insert_with(|| v.clone());
             }
         }
@@ -2055,6 +2055,14 @@ impl NovelStudio {
             let entry = positions.entry(self.sup.mat_project_key.clone())
                 .or_default();
             for (id, pos) in &self.sup.mat_positions {
+                entry.insert(id.clone(), *pos);
+            }
+        }
+        if !self.sup.proj_project_key.is_empty()
+            && !self.sup.proj_positions.is_empty() {
+            let entry = positions.entry(self.sup.proj_project_key.clone())
+                .or_default();
+            for (id, pos) in &self.sup.proj_positions {
                 entry.insert(id.clone(), *pos);
             }
         }
@@ -2459,11 +2467,26 @@ impl Render for NovelStudio {
                         this.module = m;
                         cx.notify();
                     }
+                } else if ks.key == "space" && !ks.modifiers.control
+                    && !ks.modifiers.alt && !ks.modifiers.platform
+                    && this.module == Module::Dashboard
+                    && !this.palette_open && !this.help_open
+                    && this.context_menu.is_none() && !this.find_open
+                    && this.sup.proj_sel.is_some()
+                    && !this.sup.inbox_title.read(cx).focus_handle(cx).is_focused(window)
+                    && !this.sup.inbox_body.read(cx).focus_handle(cx).is_focused(window)
+                    && !this.sup.proj_query.read(cx).focus_handle(cx).is_focused(window)
+                {
+                    // v4.1.0 space quick preview (canvas selection
+                    // only; input focus keeps space for typing/IME).
+                    this.sup.proj_preview = !this.sup.proj_preview;
+                    cx.notify();
                 } else if ks.key == "escape" {
                     this.context_menu = None;
                     this.find_open = false;
                     this.palette_open = false;
                     this.help_open = false;
+                    this.sup.proj_preview = false;
                     this.confirm_delete = None;
                     this.confirm_restore = None;
                     this.confirm_git_restore = None;
@@ -2560,6 +2583,10 @@ impl Render for NovelStudio {
                         this.persist_layout();
                     }
                     this.sup.mat_pan_last = None;
+                    if this.sup.proj_drag.take().is_some() {
+                        this.persist_layout();
+                    }
+                    this.sup.proj_pan_last = None;
                     this.sup.journey_pan_last = None;
                     if this.dragging.take().is_some() {
                         this.persist_layout();

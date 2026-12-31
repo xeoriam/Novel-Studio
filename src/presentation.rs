@@ -46,6 +46,8 @@ pub const SECTIONS: &[SectionSpec] = &[
     // 首次启动 / 引导: 3 steps primary; tour checklist secondary.
     s("onboarding:tour", "dashboard", "特性导览清单", "《雾港来信》任务清单，可打勾", false),
     // Dashboard: continue writing + progress primary.
+    s("dashboard:project-canvas", "dashboard", "项目画布", "场景/人物/设定/情节/事件/素材一张图", true),
+    s("dashboard:inbox", "dashboard", "案头收件", "灵感先收进来，再归位", true),
     s("dashboard:export", "dashboard", "Compile 编译导出", "模板 / 格式 / 预览确认", false),
     s("dashboard:stats", "dashboard", "项目统计详情", "各章字数 / 每日新增 / 出场频次", false),
     s("dashboard:activity", "dashboard", "最近活动", "活动日志", false),
@@ -222,8 +224,14 @@ mod tests {
         // folded; primary content is not registered at all.
         let none = HashMap::new();
         for s in SECTIONS {
-            assert!(!s.default_open, "{} should default folded", s.key);
-            assert!(!is_open(&none, s.key), "{} open by default", s.key);
+            // v4.1.0: project canvas + desk inbox are the
+            // Dashboard's primary job this round, default open.
+            let primary = matches!(s.key,
+                "dashboard:project-canvas" | "dashboard:inbox");
+            assert_eq!(s.default_open, primary,
+                "{} default_open mismatch", s.key);
+            assert_eq!(is_open(&none, s.key), primary,
+                "{} open-by-default mismatch", s.key);
         }
         // Unregistered content is never hidden by the fold system.
         assert!(is_open(&none, "no:such-section"));

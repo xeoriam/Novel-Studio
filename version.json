@@ -1,6 +1,6 @@
 {
-  "notes": "编辑器内核：探针裁决不换 Editor 不自绘，浮条跟随选区、Ctrl+F 全匹配高亮、标记弱化+真加粗斜体、Focus 段落变暗、拖拽插入线、逐字墨效近似；自动更新提醒只提醒不自动安装。",
-  "sha256": "9d5c0db186ecaee78f50e45b9a3cbb1b58f358d5d59a6459f8a308a5ae1ce36f",
+  "notes": "项目画布与案头：全项目一张画布、案头收件先收再归位、空格预览；自动更新提醒只提醒不自动安装。",
+  "sha256": "fd9c0e89ca7ecf54b10da9f098ad9dfda2e0a014e3696620cb546e15430ed6d2",
   "url": "https://github.com/xeoriam/Novel-Studio/releases",
-  "version": "4.0.0"
+  "version": "4.1.0"
 }

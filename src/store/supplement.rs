@@ -410,6 +410,149 @@ impl Project {
         }).collect()
     }
 
+    /// v4.1.0 whole-project canvas nodes (view model only):
+    /// scenes/characters/world/beats/events/materials in one list.
+    pub fn project_nodes(&self) -> Vec<crate::canvas::ProjectNode> {
+        use crate::canvas::{card_excerpt, ProjectNode};
+        let mut out = Vec::new();
+        let chapters: HashMap<String, String> = self.chapters().into_iter()
+            .map(|c| (c.id, c.title)).collect();
+        let char_names: Vec<String> = self.characters().into_iter()
+            .map(|c| c.name).collect();
+        for sc in self.all_scenes() {
+            let body = self.read_scene_body(&sc.id, "zh");
+            let present: Vec<&str> = char_names.iter().map(String::as_str)
+                .filter(|n| !n.is_empty() && body.contains(n)).collect();
+            out.push(ProjectNode {
+                key: format!("scene:{}", sc.id), kind: "scene".into(),
+                id: sc.id.clone(), title: sc.title.clone(),
+                excerpt: card_excerpt("", &body, 100),
+                refs: format!("{}{}", chapters.get(&sc.chapter_id)
+                    .cloned().unwrap_or_default(),
+                    if present.is_empty() { String::new() }
+                    else { format!(" · 出场：{}", present.join("、")) }),
+            });
+        }
+        for c in self.characters() {
+            out.push(ProjectNode {
+                key: format!("character:{}", c.id), kind: "character".into(),
+                id: c.id.clone(), title: c.name.clone(),
+                excerpt: card_excerpt("", &format!("{} {} {}", c.identity,
+                    c.personality, c.background), 100),
+                refs: c.relationships.chars().take(60).collect(),
+            });
+        }
+        for w in self.world_entries() {
+            out.push(ProjectNode {
+                key: format!("world:{}", w.id), kind: "world".into(),
+                id: w.id.clone(), title: w.title.clone(),
+                excerpt: card_excerpt("", &w.body, 100),
+                refs: format!("{} · {}", w.category, w.status),
+            });
+        }
+        for b in self.beats() {
+            out.push(ProjectNode {
+                key: format!("beat:{}", b.id), kind: "beat".into(),
+                id: b.id.clone(), title: b.title.clone(),
+                excerpt: card_excerpt("", &b.body, 100),
+                refs: format!("{} {}", b.act, b.group_name).trim().to_string(),
+            });
+        }
+        for e in self.timeline_events() {
+            out.push(ProjectNode {
+                key: format!("event:{}", e.id), kind: "event".into(),
+                id: e.id.clone(), title: e.title.clone(),
+                excerpt: card_excerpt("", &e.description, 100),
+                refs: format!("{} · {} · {}", e.story_time, e.characters,
+                    e.location),
+            });
+        }
+        for i in self.research_items() {
+            if crate::canvas::parse_tags(&i.tags).iter()
+                .any(|t| t == crate::canvas::INBOX_TAG) { continue; }
+            out.push(ProjectNode {
+                key: format!("material:{}", i.id), kind: "material".into(),
+                id: i.id.clone(), title: i.title.clone(),
+                excerpt: card_excerpt(&i.summary, &i.body, 100),
+                refs: i.tags.clone(),
+            });
+        }
+        out
+    }
+
+    /// v4.1.0 desk inbox: unfiled captures (Research notes tagged
+    /// 案头收件). Zero schema change; read-only guard on writes.
+    pub fn inbox_items(&self) -> Vec<ResearchItem> {
+        self.research_items().into_iter().filter(|i|
+            crate::canvas::parse_tags(&i.tags).iter()
+                .any(|t| t == crate::canvas::INBOX_TAG)).collect()
+    }
+
+    pub fn inbox_capture(&mut self, title: &str, body: &str)
+        -> Result<ResearchItem> {
+        self.ensure_writable("案头收件")?;
+        anyhow::ensure!(!body.trim().is_empty() || !title.trim().is_empty(),
+            "收件内容不能为空");
+        let mut item = ResearchItem {
+            kind: "note".into(),
+            title: crate::canvas::inbox_title(title, body),
+            body: body.to_string(), tags: crate::canvas::INBOX_TAG.into(),
+            ..Default::default()
+        };
+        self.save_research_item(&mut item)?;
+        Ok(item)
+    }
+
+    /// File an inbox capture into its confirmed home. The capture
+    /// is deleted afterwards (into the recycle bin, recoverable).
+    /// Returns a human summary. Nothing is written before the
+    /// caller confirms the target.
+    pub fn inbox_file(&mut self, id: &str, target: &str) -> Result<String> {
+        self.ensure_writable("案头归位")?;
+        let item = self.research_item(id)
+            .ok_or_else(|| anyhow::anyhow!("收件条目不存在"))?;
+        let summary = match target {
+            "character" => {
+                let mut c = Character { name: item.title.clone(),
+                    background: item.body.clone(), ..Default::default() };
+                self.save_character(&mut c)?;
+                format!("已归位为人物档案《{}》", c.name)
+            }
+            "world" => {
+                let mut e = WorldEntry { category: "案头归位".into(),
+                    title: item.title.clone(), body: item.body.clone(),
+                    status: "Draft".into(), ..Default::default() };
+                self.save_world_entry(&mut e)?;
+                format!("已归位为世界观条目《{}》", e.title)
+            }
+            "scene" => {
+                let chapter = match self.chapters().into_iter().next() {
+                    Some(ch) => ch,
+                    None => self.add_chapter("案头归位")?,
+                };
+                let sc = self.add_scene(&chapter.id, &item.title)?;
+                self.write_scene_body(&sc.id, "zh", &item.body)?;
+                format!("已归位为新场景《{}》（{}）", sc.title, chapter.title)
+            }
+            "beat" => {
+                let mut b = Beat { title: item.title.clone(),
+                    body: item.body.clone(), ..Default::default() };
+                self.save_beat(&mut b)?;
+                format!("已归位为情节 Beat《{}》", b.title)
+            }
+            _ => {
+                let mut kept = item.clone();
+                kept.tags = crate::canvas::parse_tags(&kept.tags).into_iter()
+                    .filter(|t| t != crate::canvas::INBOX_TAG)
+                    .collect::<Vec<_>>().join(",");
+                self.save_research_item(&mut kept)?;
+                return Ok(format!("已保留为素材《{}》", kept.title));
+            }
+        };
+        self.delete_research_item(id)?;
+        Ok(summary)
+    }
+
     /// Highlight-to-card: selected text from any Research item
     /// becomes a new excerpt card with attribution; source untouched.
     pub fn highlight_to_card(&mut self, research_id: &str, page: Option<i64>,
@@ -3469,7 +3612,7 @@ mod tests {
         assert!(cause.contains("项目锁") && !next.is_empty());
         let diag = diagnostic_text("1.0.0", &root, None, "restic 未安装");
         assert!(diag.contains("可能原因") && diag.contains("下一步"));
-        assert!(changelog_latest().contains("v3.4.0"));
+        assert!(changelog_latest().contains("v4.1.0"));
         let _ = std::fs::remove_dir_all(&root);
     }
 

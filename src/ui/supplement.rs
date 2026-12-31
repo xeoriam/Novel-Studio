@@ -33,6 +33,18 @@ pub(crate) struct SupplementUi {
     pub(crate) mat_kind: Option<String>,
     pub(crate) mat_query: Entity<InputState>,
     pub(crate) highlight_text: Entity<InputState>,
+    // v4.1.0 project canvas + desk inbox + space preview
+    pub(crate) proj_viewport: crate::v2::CanvasViewport,
+    pub(crate) proj_pan_last: Option<(f32, f32)>,
+    pub(crate) proj_drag: Option<(String, f32, f32, f32, f32)>,
+    pub(crate) proj_positions: std::collections::HashMap<String, [f32; 2]>,
+    pub(crate) proj_project_key: String,
+    pub(crate) proj_kind: Option<String>,
+    pub(crate) proj_query: Entity<InputState>,
+    pub(crate) proj_sel: Option<String>,
+    pub(crate) proj_preview: bool,
+    pub(crate) inbox_title: Entity<InputState>,
+    pub(crate) inbox_body: Entity<TextareaState>,
     pub(crate) journey_viewport: crate::v2::CanvasViewport,
     pub(crate) journey_pan_last: Option<(f32, f32)>,
     pub(crate) scrap_title: Entity<InputState>,
@@ -117,6 +129,17 @@ impl SupplementUi {
             mat_kind: None,
             mat_query: make_input(window, cx, "搜索素材卡（标题/摘要/标签）"),
             highlight_text: make_input(window, cx, "高亮文本（选中素材后粘贴/输入，成卡带出处）"),
+            proj_viewport: crate::v2::CanvasViewport::default(),
+            proj_pan_last: None,
+            proj_drag: None,
+            proj_positions: Default::default(),
+            proj_project_key: String::new(),
+            proj_kind: None,
+            proj_query: make_input(window, cx, "搜索全项目（标题/摘要/引用）"),
+            proj_sel: None,
+            proj_preview: false,
+            inbox_title: make_input(window, cx, "收件标题（可空，自动取首行）"),
+            inbox_body: make_textarea(window, cx, "把灵感粘贴/输入到案头，先收进来再归位…"),
             journey_viewport: crate::v2::CanvasViewport::default(),
             journey_pan_last: None,
             scrap_title: make_input(window, cx, "Scrapbook 标题（跨项目）"),
@@ -966,6 +989,272 @@ impl NovelStudio {
                 }
                 panel = panel.child(link_row);
             }
+        }
+        panel.child(self.sup_msg(t))
+    }
+
+    // ---------- v4.1.0 project canvas + desk inbox (Dashboard) ----------
+    pub(crate) fn open_project_node(&mut self, kind: &str, id: &str,
+                                    window: &mut Window, cx: &mut Context<Self>) {
+        match kind {
+            "scene" => { self.module = Module::Manuscript;
+                         self.jump_to_scene(id, window, cx); }
+            "character" => { self.module = Module::Characters;
+                             self.open_character(id.to_string(), window, cx); }
+            "world" => { self.module = Module::World;
+                         self.open_world(id.to_string(), window, cx); }
+            "beat" => { self.module = Module::Plot;
+                        self.sup.beat_sel = Some(id.to_string()); }
+            "event" => { self.module = Module::Timeline; }
+            _ => { self.module = Module::Knowledge;
+                   self.sup.research_sel = Some(id.to_string()); }
+        }
+        self.sup.proj_preview = false;
+        cx.notify();
+    }
+
+    pub(crate) fn project_canvas_panel(&self, t: &Tokens, cx: &mut Context<Self>) -> Div {
+        let mut panel = card(t).child(section_title(t,
+            "项目画布（一张图管全书 · 拖卡移动 · 空格预览 · 打开跳转）"));
+        let Some(p) = &self.project else {
+            return panel.child(sup_muted(t, "先打开一个项目".into()));
+        };
+        let nodes = p.project_nodes();
+        if nodes.is_empty() {
+            return panel.child(sup_muted(t,
+                "画布还空着：新建场景、人物或设定后，这里会把全书摆成一张图。".into()));
+        }
+        let mut kind_row = div().flex().gap(px(space::S2)).flex_wrap()
+            .child(div().flex_1().child(Input::new(&self.sup.proj_query)))
+            .child(btn(t, "proj-kind-all", "全部", self.sup.proj_kind.is_none())
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.sup.proj_kind = None; cx.notify();
+                })));
+        for (kind, label) in crate::canvas::PROJECT_NODE_KINDS {
+            let active = self.sup.proj_kind.as_deref() == Some(kind);
+            kind_row = kind_row.child(btn(t,
+                SharedString::from(format!("proj-kind-{kind}")), label, active)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.sup.proj_kind = Some(kind.to_string()); cx.notify();
+                })));
+        }
+        panel = panel.child(kind_row);
+        let query = self.sup.proj_query.read(cx).value().to_string();
+        let visible: Vec<crate::canvas::ProjectNode> =
+            crate::canvas::filter_project_nodes(
+                &nodes, self.sup.proj_kind.as_deref(), &query)
+                .into_iter().cloned().collect();
+        let project_key = format!("project:{}", p.dir.display());
+        let mut saved = store::LayoutConfig::load(&self.root)
+            .graph_positions.get(&project_key).cloned().unwrap_or_default();
+        if self.sup.proj_project_key == project_key {
+            for (id, pos) in &self.sup.proj_positions {
+                saved.insert(id.clone(), *pos);
+            }
+        }
+        let positions: std::collections::HashMap<String, (f32, f32)> =
+            crate::canvas::project_node_positions(&visible, &saved)
+                .into_iter().map(|(id, x, y)| (id, (x, y))).collect();
+        let vp = self.sup.proj_viewport;
+        panel = panel.child(div().flex().items_center().gap(px(space::S2))
+            .child(btn(t, "proj-zoom-out", "－", false)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.sup.proj_viewport.zoom_by(0.85); cx.notify();
+                })))
+            .child(sup_muted(t, format!("{}% · {} 个节点",
+                vp.zoom_percent(), visible.len())))
+            .child(btn(t, "proj-zoom-in", "＋", false)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.sup.proj_viewport.zoom_by(1.18); cx.notify();
+                })))
+            .child(btn(t, "proj-fit", "适应窗口", false)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.sup.proj_viewport.reset(); cx.notify();
+                })))
+            .child(sup_muted(t,
+                "拖卡片移动（位置存 layout）· 拖空白平移 · 滚轮缩放 · 选中后空格预览".into())));
+        let mut canvas = div().id("project-canvas").relative().h(px(460.0))
+            .overflow_hidden().rounded(px(radius::MD)).bg(t.bg_app).cursor_grab()
+            .on_mouse_down(MouseButton::Left, cx.listener(
+                |this, event: &MouseDownEvent, _, cx| {
+                    this.sup.proj_pan_last = Some((
+                        event.position.x.as_f32(), event.position.y.as_f32()));
+                    cx.notify();
+                }))
+            .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| {
+                let dy = event.delta.pixel_delta(px(20.0)).y.as_f32();
+                if dy.abs() > 0.01 {
+                    this.sup.proj_viewport.zoom_by((dy * 0.002).exp().clamp(0.8, 1.25));
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+            }))
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
+                let (x, y) = (event.position.x.as_f32(), event.position.y.as_f32());
+                if let Some((id, sx, sy, ox, oy)) = this.sup.proj_drag.clone() {
+                    let (dx, dy) = this.sup.proj_viewport
+                        .screen_delta_to_world(x - sx, y - sy);
+                    this.sup.proj_positions.insert(id,
+                        [(ox + dx).max(0.0), (oy + dy).max(0.0)]);
+                    cx.notify();
+                } else if let Some((lx, ly)) = this.sup.proj_pan_last {
+                    this.sup.proj_viewport.pan_by(x - lx, y - ly);
+                    this.sup.proj_pan_last = Some((x, y));
+                    cx.notify();
+                }
+            }))
+            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| {
+                if this.sup.proj_drag.take().is_some() {
+                    this.persist_layout();
+                }
+                this.sup.proj_pan_last = None;
+                cx.notify();
+            }));
+        for node in &visible {
+            let key = node.key.clone();
+            let (wx, wy) = positions.get(&key).copied().unwrap_or((24.0, 24.0));
+            let (sx, sy) = vp.world_to_screen(wx, wy);
+            let selected = self.sup.proj_sel.as_deref() == Some(key.as_str());
+            let (kind, id) = (node.kind.clone(), node.id.clone());
+            let card_div = div()
+                .id(SharedString::from(format!("proj-node-{key}")))
+                .absolute().left(px(sx)).top(px(sy))
+                .w(px(228.0 * vp.zoom)).p(px(space::S2))
+                .rounded(px(radius::MD))
+                .bg(if selected { t.bg_hover } else { t.bg_card })
+                .border_1()
+                .border_color(if selected { t.accent } else { t.border })
+                .cursor_pointer()
+                .on_mouse_down(MouseButton::Left, cx.listener({
+                    let key = key.clone();
+                    let pkey = project_key.clone();
+                    move |this, event: &MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                        this.sup.proj_pan_last = None;
+                        this.sup.proj_sel = Some(key.clone());
+                        if this.sup.proj_project_key != pkey {
+                            this.sup.proj_project_key = pkey.clone();
+                            this.sup.proj_positions.clear();
+                        }
+                        this.sup.proj_drag = Some((key.clone(),
+                            event.position.x.as_f32(),
+                            event.position.y.as_f32(), wx, wy));
+                        cx.notify();
+                    }
+                }))
+                .child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
+                    .text_color(t.text_primary)
+                    .child(format!("[{}] {}",
+                        crate::canvas::project_kind_label(&node.kind), node.title)))
+                .child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
+                    .text_color(t.text_secondary).child(node.excerpt.clone()))
+                .child(div().text_size(px(crate::theme::scaled_text(text_size::XS)))
+                    .text_color(t.text_muted).child(node.refs.clone()))
+                .child(btn(t, SharedString::from(format!("proj-open-{key}")),
+                    "打开 →", false)
+                    .on_mouse_down(MouseButton::Left, cx.listener(
+                        move |this, _: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.sup.proj_drag = None;
+                            this.sup.proj_pan_last = None;
+                            this.open_project_node(&kind, &id, window, cx);
+                        })));
+            canvas = canvas.child(card_div);
+        }
+        panel = panel.child(canvas);
+        if self.sup.proj_preview {
+            if let Some(node) = self.sup.proj_sel.as_ref()
+                .and_then(|k| nodes.iter().find(|n| &n.key == k)) {
+                let (kind, id) = (node.kind.clone(), node.id.clone());
+                panel = panel.child(card(t)
+                    .child(section_title(t, &format!("空格预览 · [{}] {}",
+                        crate::canvas::project_kind_label(&node.kind), node.title)))
+                    .child(sup_text(t, if node.excerpt.is_empty() {
+                        "（暂无摘要）".to_string() } else { node.excerpt.clone() }))
+                    .child(sup_muted(t, node.refs.clone()))
+                    .child(div().flex().gap(px(space::S2))
+                        .child(btn(t, "proj-preview-open", "打开 →", true)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.open_project_node(&kind, &id, window, cx);
+                            })))
+                        .child(btn(t, "proj-preview-close", "关闭（空格/Esc）", false)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.sup.proj_preview = false; cx.notify();
+                            })))));
+            }
+        }
+        panel.child(self.sup_msg(t))
+    }
+
+    pub(crate) fn inbox_panel(&self, t: &Tokens, cx: &mut Context<Self>) -> Div {
+        let mut panel = card(t).child(section_title(t,
+            "案头收件（先收进来，再归位 · 确认才落数据）"));
+        let Some(p) = &self.project else {
+            return panel.child(sup_muted(t, "先打开一个项目".into()));
+        };
+        panel = panel
+            .child(Input::new(&self.sup.inbox_title))
+            .child(Textarea::new(&self.sup.inbox_body).h(px(90.0)))
+            .child(btn(t, "inbox-capture", "收进案头", true)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    let title = this.sup.inbox_title.read(cx).value().to_string();
+                    let body = this.sup.inbox_body.read(cx).value().to_string();
+                    if let Some(p) = this.project.as_mut() {
+                        this.sup.msg = match p.inbox_capture(&title, &body) {
+                            Ok(i) => format!("已收进案头：《{}》，下方选归位。", i.title),
+                            Err(e) => format!("收件失败: {e}"),
+                        };
+                    }
+                    this.sup.inbox_title.update(cx, |s, cx| s.set_value("", window, cx));
+                    this.sup.inbox_body.update(cx, |s, cx| s.set_value("", window, cx));
+                    cx.notify();
+                })));
+        let items = p.inbox_items();
+        if items.is_empty() {
+            panel = panel.child(sup_muted(t,
+                "案头是空的：把灵感粘贴到上面收进来，之后再决定它归到哪。".into()));
+        }
+        for item in &items {
+            let suggested = crate::canvas::suggest_inbox_target(&item.title, &item.body);
+            let mut row = div().flex().flex_col().gap(px(space::S1))
+                .child(div().text_size(px(crate::theme::scaled_text(text_size::SM)))
+                    .text_color(t.text_primary).child(item.title.clone()))
+                .child(sup_muted(t, crate::canvas::card_excerpt("", &item.body, 120)))
+                .child(sup_muted(t, format!("规则建议归位：{}（本地关键词，非 AI，你点选为准）",
+                    crate::canvas::inbox_target_label(suggested))));
+            let mut actions = div().flex().gap(px(space::S2)).flex_wrap();
+            for target in ["character", "world", "scene", "beat", "material"] {
+                let (iid, tgt) = (item.id.clone(), target);
+                actions = actions.child(btn(t,
+                    SharedString::from(format!("inbox-file-{}-{target}", item.id)),
+                    format!("{}{}", if target == suggested { "★ " } else { "" },
+                        crate::canvas::inbox_target_label(target)),
+                    target == suggested)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(p) = this.project.as_mut() {
+                            this.sup.msg = match p.inbox_file(&iid, tgt) {
+                                Ok(m) => m,
+                                Err(e) => format!("归位失败: {e}"),
+                            };
+                        }
+                        cx.notify();
+                    })));
+            }
+            let iid = item.id.clone();
+            actions = actions.child(btn(t,
+                SharedString::from(format!("inbox-drop-{}", item.id)),
+                "丢弃（进回收站）", false)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(p) = this.project.as_mut() {
+                        this.sup.msg = match p.delete_research_item(&iid) {
+                            Ok(()) => "已丢弃，可在回收站恢复。".into(),
+                            Err(e) => format!("丢弃失败: {e}"),
+                        };
+                    }
+                    cx.notify();
+                })));
+            row = row.child(actions);
+            panel = panel.child(row);
         }
         panel.child(self.sup_msg(t))
     }

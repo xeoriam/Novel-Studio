@@ -183,6 +183,16 @@ impl NovelStudio {
                 .child(continue_card)
                 .child(quick),
         );
+        page = page.child(fold_header(t, cx, "dashboard:project-canvas",
+            self.section_open("dashboard:project-canvas"), None));
+        if self.section_open("dashboard:project-canvas") {
+            page = page.child(self.project_canvas_panel(t, cx));
+        }
+        page = page.child(fold_header(t, cx, "dashboard:inbox",
+            self.section_open("dashboard:inbox"), None));
+        if self.section_open("dashboard:inbox") {
+            page = page.child(self.inbox_panel(t, cx));
+        }
         page = page.child(fold_header(t, cx, "dashboard:export",
             self.section_open("dashboard:export"), None));
         if self.section_open("dashboard:export") {

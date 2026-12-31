@@ -263,6 +263,104 @@ pub fn cumulative_words(days: &[(String, i64)]) -> Vec<(String, i64)> {
         .collect()
 }
 
+
+// ---------- v4.1.0 project canvas + desk inbox (pure logic) ----------
+
+/// Node kinds on the whole-project canvas.
+pub const PROJECT_NODE_KINDS: [(&str, &str); 6] = [
+    ("scene", "场景"), ("character", "人物"), ("world", "设定"),
+    ("beat", "情节"), ("event", "事件"), ("material", "素材"),
+];
+
+pub fn project_kind_label(kind: &str) -> &'static str {
+    PROJECT_NODE_KINDS.iter().find(|(k, _)| *k == kind)
+        .map(|(_, l)| *l).unwrap_or("对象")
+}
+
+/// One node on the whole-project canvas: view model over existing
+/// scene/character/world/beat/event/research data. No new tables.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ProjectNode {
+    /// "kind:id" unique key (also the layout position key).
+    pub key: String,
+    pub kind: String,
+    pub id: String,
+    pub title: String,
+    pub excerpt: String,
+    /// Reference line (连线即引用): related object names.
+    pub refs: String,
+}
+
+pub fn filter_project_nodes<'a>(
+    nodes: &'a [ProjectNode], kind: Option<&str>, query: &str,
+) -> Vec<&'a ProjectNode> {
+    let q = query.trim().to_lowercase();
+    nodes.iter()
+        .filter(|n| kind.is_none_or(|k| n.kind == k))
+        .filter(|n| q.is_empty()
+            || n.title.to_lowercase().contains(&q)
+            || n.excerpt.to_lowercase().contains(&q)
+            || n.refs.to_lowercase().contains(&q))
+        .collect()
+}
+
+/// Default layout: one column per kind, stacked by order within
+/// the kind. Deterministic; saved positions always win.
+pub fn project_node_positions(
+    nodes: &[ProjectNode], saved: &HashMap<String, [f32; 2]>,
+) -> Vec<(String, f32, f32)> {
+    let mut per_kind: HashMap<&str, usize> = HashMap::new();
+    nodes.iter().map(|n| {
+        let col = PROJECT_NODE_KINDS.iter()
+            .position(|(k, _)| *k == n.kind).unwrap_or(0) as f32;
+        let row = { let r = per_kind.entry(n.kind.as_str()).or_default();
+                    let v = *r; *r += 1; v } as f32;
+        match saved.get(&n.key) {
+            Some([x, y]) => (n.key.clone(), *x, *y),
+            None => (n.key.clone(), 24.0 + col * 252.0, 24.0 + row * 132.0),
+        }
+    }).collect()
+}
+
+/// Desk-inbox tag marking unfiled captures (research_items reuse).
+pub const INBOX_TAG: &str = "案头收件";
+
+/// Rule-based filing suggestion for an inbox capture. Local
+/// keyword heuristic only — not AI; the user always confirms.
+pub fn suggest_inbox_target(title: &str, body: &str) -> &'static str {
+    let text = format!("{title} {body}");
+    let has = |words: &[&str]| words.iter().any(|w| text.contains(w));
+    if has(&["人物", "角色", "主角", "配角", "反派", "性格", "外貌", "身世"]) {
+        "character"
+    } else if has(&["设定", "世界观", "规则", "魔法", "科技", "地理", "势力", "制度", "种族"]) {
+        "world"
+    } else if has(&["情节", "转折", "伏笔", "高潮", "冲突", "节拍", "大纲", "主线", "支线"]) {
+        "beat"
+    } else if has(&["场景", "对话", "开场", "结尾", "他说", "她说", "走进", "望着"]) {
+        "scene"
+    } else {
+        "material"
+    }
+}
+
+pub fn inbox_target_label(target: &str) -> &'static str {
+    match target {
+        "character" => "人物档案", "world" => "世界观条目",
+        "scene" => "新场景", "beat" => "情节 Beat",
+        _ => "保留为素材",
+    }
+}
+
+/// Title for a capture: explicit title, else first body line.
+pub fn inbox_title(title: &str, body: &str) -> String {
+    let t = title.trim();
+    if !t.is_empty() { return t.chars().take(60).collect(); }
+    let first = body.lines().map(str::trim).find(|l| !l.is_empty())
+        .unwrap_or("未命名灵感");
+    first.trim_start_matches(['#', '>', '-', '*', ' '])
+        .chars().take(60).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -337,5 +435,28 @@ mod tests {
             cumulative_words(&[("d1".into(), 100), ("d2".into(), -20)]),
             vec![("d1".to_string(), 100), ("d2".to_string(), 80)]
         );
+    }
+
+    #[test]
+    fn project_nodes_filter_layout_and_inbox_rules() {
+        let nodes: Vec<ProjectNode> = (0..300).map(|i| ProjectNode {
+            key: format!("scene:s{i}"), kind: "scene".into(),
+            id: format!("s{i}"), title: format!("场景{i}"),
+            excerpt: String::new(), refs: String::new(),
+        }).collect();
+        assert_eq!(filter_project_nodes(&nodes, Some("scene"), "").len(), 300);
+        assert_eq!(filter_project_nodes(&nodes, Some("character"), "").len(), 0);
+        assert_eq!(filter_project_nodes(&nodes, None, "场景29").len(), 11);
+        let saved = HashMap::from([("scene:s1".to_string(), [9.0, 8.0])]);
+        let pos = project_node_positions(&nodes, &saved);
+        assert_eq!(pos[1], ("scene:s1".to_string(), 9.0, 8.0));
+        assert!(pos[2].2 > pos[0].2);
+        assert_eq!(suggest_inbox_target("新人物", "性格孤僻"), "character");
+        assert_eq!(suggest_inbox_target("魔法规则", ""), "world");
+        assert_eq!(suggest_inbox_target("伏笔", "第三幕回收"), "beat");
+        assert_eq!(suggest_inbox_target("", "他走进雾港，望着灯塔"), "scene");
+        assert_eq!(suggest_inbox_target("摘抄", "一句好话"), "material");
+        assert_eq!(inbox_title("", "# 雾港来信\n正文"), "雾港来信");
+        assert_eq!(inbox_title("  ", "  "), "未命名灵感");
     }
 }
