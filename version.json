@@ -1,6 +1,6 @@
 {
-  "notes": "项目画布与案头：全项目一张画布、案头收件先收再归位、空格预览；自动更新提醒只提醒不自动安装。",
-  "sha256": "fd9c0e89ca7ecf54b10da9f098ad9dfda2e0a014e3696620cb546e15430ed6d2",
+  "notes": "开放与交付：MCP 本机连接默认关（只读/提议分级）、版本组标定稿+交付记录、编译真后台；自动更新提醒只提醒不自动安装。",
+  "sha256": "d74a0d4d2c36f500d7d7d19394206fd8ad6b531c9222601d44ec990104230ada",
   "url": "https://github.com/xeoriam/Novel-Studio/releases",
-  "version": "4.1.0"
+  "version": "4.2.0"
 }

@@ -199,6 +199,16 @@ impl NovelStudio {
             page = page.child(self.view_export_panel(t, cx, ""));
         }
         // detailed statistics (v0.4.0) folded by default (v1.3.0)
+        page = page.child(fold_header(t, cx, "dashboard:proposals",
+            self.section_open("dashboard:proposals"), None));
+        if self.section_open("dashboard:proposals") {
+            page = page.child(self.proposals_panel(t, cx));
+        }
+        page = page.child(fold_header(t, cx, "dashboard:versions",
+            self.section_open("dashboard:versions"), None));
+        if self.section_open("dashboard:versions") {
+            page = page.child(self.versions_panel(t, cx));
+        }
         page = page.child(fold_header(t, cx, "dashboard:stats",
             self.section_open("dashboard:stats"),
             Some(format!("总字数 {} · {} 章 · {} 场景 · 人物/设定 {}/{}",

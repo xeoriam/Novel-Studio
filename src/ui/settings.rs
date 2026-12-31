@@ -397,7 +397,55 @@ impl NovelStudio {
                             "数据根目录: {}（可用环境变量 NOVEL_STUDIO_HOME 修改）。正文为 Markdown 文件，结构化数据为 SQLite，全部本地保存，不联网、不注册、无遥测。AI 未经确认不得覆盖原稿。",
                             self.root.display()
                         )),
-                ),
+                )
+                .child(section_title(t, "MCP 本机连接（外部智能体 · 默认关）"))
+                .child(div()
+                    .text_size(px(crate::theme::scaled_text(text_size::SM)))
+                    .text_color(t.text_secondary)
+                    .child(format!(
+                        "当前：{} · 级别：{}。开启后外部智能体以子进程方式本机连接（stdio，不开网络端口、无遥测）；只读级只能读项目，提议级只能生成提议、你在书桌页「外部提议」确认才落稿且可撤销。每次调用记入数据目录 mcp-operations.jsonl（不记正文）。",
+                        if self.mcp_enabled { "已开启" } else { "已关闭" },
+                        self.mcp_level.label())))
+                .child(div().flex().gap(px(space::S2)).flex_wrap()
+                    .child(btn(t, "mcp-toggle",
+                        if self.mcp_enabled { "关闭 MCP" } else { "开启 MCP" },
+                        self.mcp_enabled)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.mcp_enabled = !this.mcp_enabled;
+                            this.status_msg = if this.mcp_enabled {
+                                format!("MCP 已开启（{}），外部客户端配置见下方命令",
+                                    this.mcp_level.label())
+                            } else {
+                                "MCP 已关闭，外部智能体无法连接".into()
+                            };
+                            this.persist_layout();
+                            cx.notify();
+                        })))
+                    .child(btn(t, "mcp-level-read", "级别：只读",
+                        self.mcp_level == crate::mcp::McpLevel::Read)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.mcp_level = crate::mcp::McpLevel::Read;
+                            this.status_msg = "MCP 级别：只读".into();
+                            this.persist_layout();
+                            cx.notify();
+                        })))
+                    .child(btn(t, "mcp-level-propose", "级别：只读+提议写入",
+                        self.mcp_level == crate::mcp::McpLevel::Propose)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.mcp_level = crate::mcp::McpLevel::Propose;
+                            this.status_msg =
+                                "MCP 级别：只读+提议写入（提议确认才落稿）".into();
+                            this.persist_layout();
+                            cx.notify();
+                        }))))
+                .child(div()
+                    .text_size(px(crate::theme::scaled_text(text_size::XS)))
+                    .text_color(t.text_muted)
+                    .child(format!(
+                        "客户端配置示例：command=novel-studio，args=[\"--mcp\", \"--project\", \"{}\"]（省略 --project 则用最近项目）",
+                        self.project.as_ref()
+                            .map(|p| p.dir.display().to_string())
+                            .unwrap_or_else(|| "<项目目录>".into())))),
             );
         }
         page

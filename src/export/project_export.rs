@@ -935,6 +935,17 @@ impl Project {
         Ok(path)
     }
 
+    /// Safety snapshot from a read-only handle (v4.2.0 background
+    /// compile); see build_backup_zip_detached.
+    pub fn pre_export_snapshot_detached(&self) -> Result<PathBuf> {
+        let zip = self.build_backup_zip_detached()?;
+        let dir = self.dir.join("backups");
+        std::fs::create_dir_all(&dir)?;
+        let path = dir.join(format!("pre-export-{}.zip", now_secs()));
+        atomic_write(&path, &zip)?;
+        Ok(path)
+    }
+
     fn compile_output_path(&self, preset: &CompilePreset, format: &str,
                            lang_suffix: &str) -> Result<PathBuf> {
         let dir = self.dir.join("Exports");
@@ -957,6 +968,37 @@ impl Project {
                    progress: &mut dyn FnMut(CompileProgress))
         -> Result<CompileOutcome> {
         self.ensure_writable("编译导出")?;
+        let outcome = self.compile_inner(preset, project_base,
+            has_unsaved, cancel, progress, false)?;
+        if preset.revision_mode == "accept" {
+            let _ = self.accept_all_revisions();
+        }
+        self.log_activity(&format!(
+            "编译导出（预设「{}」· {} 个文件）", preset.name, outcome.files.len()));
+        Ok(outcome)
+    }
+
+    /// v4.2.0 true-background compile: runs on a worker thread
+    /// with a read-only project handle (assembly + format files +
+    /// manifest + safety snapshot are file-layer / read-only DB).
+    /// DB-mutating follow-ups (activity log, accept revisions)
+    /// are the caller's job on the main handle after completion.
+    /// Caller must verify writability before spawning.
+    pub fn compile_detached(&self, preset: &CompilePreset,
+                   project_base: &ExportOptions, has_unsaved: bool,
+                   cancel: &CancelToken,
+                   progress: &mut dyn FnMut(CompileProgress))
+        -> Result<CompileOutcome> {
+        self.compile_inner(preset, project_base, has_unsaved,
+            cancel, progress, true)
+    }
+
+    fn compile_inner(&self, preset: &CompilePreset,
+                   project_base: &ExportOptions, has_unsaved: bool,
+                   cancel: &CancelToken,
+                   progress: &mut dyn FnMut(CompileProgress),
+                   detached: bool)
+        -> Result<CompileOutcome> {
         let preset = preset.clone().validate()?;
         let opts = preset.resolve_options(project_base);
         let preflight = self.compile_preflight(&preset, &opts, has_unsaved);
@@ -964,7 +1006,18 @@ impl Project {
             preflight, ..Default::default()
         };
         if preset.safety_snapshot {
-            outcome.snapshot_path = Some(self.pre_export_snapshot()?);
+            outcome.snapshot_path = Some(if detached {
+                self.pre_export_snapshot_detached()?
+            } else {
+                // compile() already verified writability; the
+                // snapshot zip itself needs no DB write.
+                let zip = self.build_backup_zip_detached()?;
+                let dir = self.dir.join("backups");
+                std::fs::create_dir_all(&dir)?;
+                let path = dir.join(format!("pre-export-{}.zip", now_secs()));
+                atomic_write(&path, &zip)?;
+                path
+            });
         }
         let langs: Vec<Option<&str>> = if preset.bilingual == "separate" {
             vec![Some("zh"), Some("en")]
@@ -1018,17 +1071,12 @@ impl Project {
             }
         }
         progress(CompileProgress { done: total, total, current: "编译完成".into() });
-        if preset.revision_mode == "accept" {
-            let _ = self.accept_all_revisions();
-        }
         outcome.manifest_path = Some(record_manifest(
             &self.dir.join("Exports"), &self.meta.name, entries)?);
-        self.log_activity(&format!(
-            "编译导出（预设「{}」· {} 个文件）", preset.name, outcome.files.len()));
         Ok(outcome)
     }
 
-    fn write_compiled_format(&mut self, doc: &BookDoc, opts: &ExportOptions,
+    fn write_compiled_format(&self, doc: &BookDoc, opts: &ExportOptions,
         preset: &CompilePreset, format: &str, lang_suffix: &str)
         -> Result<(PathBuf, String, String)> {
         // v2.0.0 compress mode: true re-encode (decode, cap
@@ -1680,6 +1728,36 @@ mod tests {
             &preset, &opts, None, &CancelToken::new(), &mut |_| {}).unwrap();
         assert_eq!(scenes.len(), 50);
         assert!(doc.total_chars() > 400_000, "{}", doc.total_chars());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn compile_detached_on_readonly_handle_background() {
+        // v4.2.0: background compile runs on a read-only handle
+        // (worker thread) while the GUI holds the write lock.
+        let root = temp_root("compile-detached");
+        let p = compile_sample(&root);
+        let dir = p.dir.clone();
+        let ro = Project::open_read_only(&dir).unwrap();
+        let mut preset = CompilePreset::default();
+        preset.formats = vec!["md".into(), "txt".into()];
+        let base = ExportOptions::base();
+        let mut progress_calls = 0usize;
+        let outcome = ro.compile_detached(&preset, &base, false,
+            &CancelToken::new(), &mut |_| progress_calls += 1).unwrap();
+        assert_eq!(outcome.files.len(), 2);
+        assert!(outcome.files.iter().all(|f| f.is_file()));
+        assert!(outcome.manifest_path.as_ref().unwrap().is_file());
+        assert!(outcome.snapshot_path.as_ref().unwrap().is_file(),
+            "detached safety snapshot written");
+        assert!(progress_calls > 0);
+        // cancelled detached compile errors, writes no new manifest
+        let cancel = CancelToken::new();
+        cancel.cancel();
+        assert!(ro.compile_detached(&preset, &base, false,
+            &cancel, &mut |_| {}).is_err());
+        drop(ro);
+        drop(p);
         let _ = std::fs::remove_dir_all(&root);
     }
 

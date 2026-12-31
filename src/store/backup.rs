@@ -90,6 +90,33 @@ impl Project {
         self.ensure_writable("构建备份包")?;
         // Flush WAL/journal state into the main db file first.
         let _ = self.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        self.build_backup_zip_inner(None)
+    }
+
+    /// v4.2.0 background-compile safety snapshot: same zip from a
+    /// read-only handle. The DB entry comes from `VACUUM INTO`
+    /// (consistent incl. WAL) instead of the raw file; no write
+    /// guard / checkpoint on the project DB. Caller must have
+    /// already verified the project is writable in the GUI.
+    pub fn build_backup_zip_detached(&self) -> Result<Vec<u8>> {
+        let tmp = self.dir.join("backups")
+            .join(format!(".compile-snapshot-{}.db", new_id("snap")));
+        if let Some(parent) = tmp.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let escaped = tmp.display().to_string().replace('\'', "''");
+        let vacuum = self.conn
+            .execute_batch(&format!("VACUUM INTO '{escaped}'"));
+        let db_bytes = match vacuum {
+            Ok(()) => std::fs::read(&tmp).ok(),
+            Err(_) => None,
+        };
+        let _ = std::fs::remove_file(&tmp);
+        self.build_backup_zip_inner(db_bytes)
+    }
+
+    fn build_backup_zip_inner(&self, db_override: Option<Vec<u8>>)
+        -> Result<Vec<u8>> {
         let mut files: Vec<(String, Vec<u8>)> = Vec::new();
         fn walk(dir: &Path, base: &Path, out: &mut Vec<(String, Vec<u8>)>) -> Result<()> {
             for e in std::fs::read_dir(dir)?.flatten() {
@@ -117,6 +144,10 @@ impl Project {
             Ok(())
         }
         walk(&self.dir.clone(), &self.dir.clone(), &mut files)?;
+        if let Some(db) = db_override {
+            files.retain(|(name, _)| name != "project.db");
+            files.push(("project.db".to_string(), db));
+        }
         files.sort_by(|a, b| a.0.cmp(&b.0));
         let manifest = serde_json::json!({
             "format": "novel-studio-backup/1",

@@ -419,6 +419,12 @@ pub struct LayoutConfig {
     pub auto_pair: bool,
     #[serde(default = "default_true")]
     pub smart_punct: bool,
+    /// v4.2.0 MCP local connection: default OFF; level read /
+    /// propose (empty = read). Optional fields, zero schema change.
+    #[serde(default)]
+    pub mcp_enabled: bool,
+    #[serde(default)]
+    pub mcp_level: String,
 }
 fn default_theme() -> String { "auto".into() }
 fn default_true() -> bool { true }
@@ -461,7 +467,8 @@ impl Default for LayoutConfig {
                update_url: String::new(),
                update_dismissed_version: String::new(),
                texture: String::new(),
-               auto_pair: true, smart_punct: true }
+               auto_pair: true, smart_punct: true,
+               mcp_enabled: false, mcp_level: String::new() }
     }
 }
 impl LayoutConfig {

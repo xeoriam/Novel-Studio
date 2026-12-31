@@ -1,4 +1,4 @@
-//! Novel Studio v4.1.0 — Local-first novel creation workspace.
+//! Novel Studio v4.2.0 — Local-first novel creation workspace.
 //! Rust + GPUI native desktop app (Linux / Wayland / Niri first). No WebView.
 //!
 //! Module map: `ui` (GPUI pages/components), `store` (local-first
@@ -9,6 +9,8 @@
 mod a11y;
 mod canvas;
 mod commands;
+mod delivery;
+mod mcp;
 mod ai;
 mod checks;
 mod doctor;
@@ -56,6 +58,10 @@ fn main() {
                     std::process::exit(2);
                 }
             }
+        }
+        Some("--mcp") => {
+            // v4.2.0 MCP local connection (stdio, default off).
+            std::process::exit(mcp::run_mcp(&args[1..]));
         }
         Some("--version") | Some("-V") => {
             println!("novel-studio {}", doctor::VERSION);

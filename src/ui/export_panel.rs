@@ -75,53 +75,72 @@ impl NovelStudio {
     }
 
     fn compile_formats(&mut self, formats: Vec<String>, cx: &mut Context<Self>) {
+        // v4.2.0 true-background compile (G5): worker thread with
+        // a read-only handle; progress/cancel via JobState channel,
+        // DB follow-ups on the main handle in poll_job.
+        if self.compile_rx.is_some() {
+            self.status_msg = "编译正在后台运行，状态栏可取消".into();
+            cx.notify();
+            return;
+        }
         self.flush_pending();
         let has_unsaved = !self.pending_saves.is_empty();
         let mut preset = self.current_compile_preset(cx);
         preset.formats = formats;
         let base = self.export_options();
+        let Some(dir) = self.project.as_ref().map(|p| p.dir.clone()) else {
+            self.status_msg = "无当前项目".into();
+            cx.notify();
+            return;
+        };
+        if let Some(p) = &self.project {
+            if let Err(e) = p.ensure_writable("编译导出") {
+                self.push_toast(format!("编译失败（原项目不变）: {e}"));
+                cx.notify();
+                return;
+            }
+        }
         let cancel = store::CancelToken::new();
         self.job_cancel = Some(cancel.clone());
-        let total = preset.formats.len();
+        let total = preset.formats.len().max(1);
         let mut job = crate::v2::JobState::new("编译导出", total);
         job.phase = crate::v2::JobPhase::Running;
         self.job = Some(job);
-        let mut progress = (0usize, total);
-        let result = self.project.as_mut().map(|p| {
-            p.compile(&preset, &base, has_unsaved, &cancel, &mut |pr| {
-                progress = (pr.done, pr.total);
-            })
+        self.compile_preset_name_bg = preset.name.clone();
+        self.compile_revision_mode_bg = preset.revision_mode.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (jtx, jrx) = std::sync::mpsc::channel();
+        self.compile_rx = Some(rx);
+        self.job_rx = Some(jrx);
+        self.status_msg = "编译已在后台运行，可继续写作（状态栏可取消）".into();
+        std::thread::spawn(move || {
+            let result = store::Project::open_read_only(&dir)
+                .and_then(|p| {
+                    let jtx2 = jtx.clone();
+                    p.compile_detached(&preset, &base, has_unsaved,
+                        &cancel, &mut |pr| {
+                            let mut st = crate::v2::JobState::new(
+                                "编译导出", pr.total.max(1));
+                            st.phase = crate::v2::JobPhase::Running;
+                            st.done = pr.done;
+                            st.message = pr.current.clone();
+                            let _ = jtx2.send(st);
+                        })
+                })
+                .map_err(|e| e.to_string());
+            let mut done_state = crate::v2::JobState::new("编译导出", total);
+            done_state.done = total;
+            done_state.phase = match &result {
+                Ok(_) => crate::v2::JobPhase::Done,
+                Err(e) if e.contains("取消") => crate::v2::JobPhase::Cancelled,
+                Err(_) => crate::v2::JobPhase::Failed,
+            };
+            let _ = jtx.send(done_state);
+            let _ = tx.send(result);
         });
-        let mut job = crate::v2::JobState::new("编译导出", progress.1);
-        job.done = progress.0;
-        job.phase = match &result {
-            Some(Ok(_)) => crate::v2::JobPhase::Done,
-            _ => crate::v2::JobPhase::Failed,
-        };
-        self.job = Some(job);
-        self.job_cancel = None;
-        if matches!(result, Some(Ok(_))) {
-            self.exported_once = true;
-            self.persist_layout();
-        }
-        let msg = match result {
-            Some(Ok(outcome)) => format!(
-                "编译完成：{} 个文件（{}）· {} · 清单 {} · 安全快照 {}",
-                outcome.files.len(),
-                outcome.files.iter()
-                    .filter_map(|f| f.file_name().map(|n| n.to_string_lossy().into_owned()))
-                    .collect::<Vec<_>>().join("、"),
-                outcome.preflight.summary(),
-                outcome.manifest_path.as_ref()
-                    .map(|p| p.display().to_string()).unwrap_or_default(),
-                outcome.snapshot_path.as_ref()
-                    .map(|p| p.display().to_string()).unwrap_or_else(|| "无".into())),
-            Some(Err(e)) => format!("编译失败（原项目不变）: {e}"),
-            None => "无当前项目".into(),
-        };
-        self.push_toast(msg);
         self.export_pending = None;
         self.export_preview = None;
+        cx.notify();
     }
 
     fn save_compile_preset_ui(&mut self, global: bool, cx: &mut Context<Self>) {

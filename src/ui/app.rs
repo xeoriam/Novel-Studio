@@ -424,6 +424,16 @@ pub(crate) struct NovelStudio {
     pub(crate) ink: Option<(String, std::ops::Range<usize>, std::time::Instant)>,
     pub(crate) auto_pair: bool,
     pub(crate) smart_punct: bool,
+    /// v4.2.0 MCP local connection (layout.json, default off)
+    /// + delivery-record inputs + background compile result.
+    pub(crate) mcp_enabled: bool,
+    pub(crate) mcp_level: crate::mcp::McpLevel,
+    pub(crate) delivery_to: Entity<InputState>,
+    pub(crate) delivery_note: Entity<InputState>,
+    pub(crate) compile_rx: Option<std::sync::mpsc::Receiver<
+        Result<crate::export::CompileOutcome, String>>>,
+    pub(crate) compile_preset_name_bg: String,
+    pub(crate) compile_revision_mode_bg: String,
     /// v3.2.0 scene-embedded AI panel state (Manuscript).
     pub(crate) scene_ai: Option<SceneAiState>,
     /// v3.3.0 structure-scene AI panel state (each page's own AI).
@@ -636,6 +646,8 @@ impl NovelStudio {
         let ai_instruction = make_input(window, cx, "AI 修改要求，如：润色语言，保留原意");
         let palette_input = make_input(window, cx, "搜索命令 / 章节 / 人物 / 设定…");
         let find_input = make_input(window, cx, "在当前场景查找…（Enter 下一个）");
+        let delivery_to = make_input(window, cx, "交付对象，如 编辑部 / 某出版社");
+        let delivery_note = make_input(window, cx, "交付备注（可选）");
         let chapter_title = make_input(window, cx, "章节标题");
         let meta_name = make_input(window, cx, "项目名称");
         let meta_desc = make_input(window, cx, "项目简介");
@@ -1083,6 +1095,13 @@ impl NovelStudio {
             ink: None,
             auto_pair: layout_cfg.auto_pair,
             smart_punct: layout_cfg.smart_punct,
+            mcp_enabled: layout_cfg.mcp_enabled,
+            mcp_level: crate::mcp::McpLevel::from_id(&layout_cfg.mcp_level),
+            delivery_to,
+            delivery_note,
+            compile_rx: None,
+            compile_preset_name_bg: String::new(),
+            compile_revision_mode_bg: String::new(),
             scene_ai: None,
             struct_ai: None,
             view_memory: layout_cfg.view_memory.clone(),
@@ -1375,6 +1394,46 @@ impl NovelStudio {
                 self.wb.check_detail = None;
                 let line = self.wb.check_progress.clone();
                 self.push_toast(line);
+            }
+        }
+        // v4.2.0 background compile result: DB follow-ups happen
+        // here on the main (writable) handle.
+        if let Some(rx) = &self.compile_rx {
+            if let Ok(result) = rx.try_recv() {
+                self.compile_rx = None;
+                let msg = match result {
+                    Ok(outcome) => {
+                        if self.compile_revision_mode_bg == "accept" {
+                            if let Some(p) = self.project.as_mut() {
+                                let _ = p.accept_all_revisions();
+                            }
+                        }
+                        if let Some(p) = self.project.as_mut() {
+                            p.log_activity(&format!(
+                                "编译导出（预设「{}」· {} 个文件）",
+                                self.compile_preset_name_bg,
+                                outcome.files.len()));
+                        }
+                        self.exported_once = true;
+                        self.persist_layout();
+                        format!(
+                            "编译完成：{} 个文件（{}）· {} · 清单 {} · 安全快照 {}",
+                            outcome.files.len(),
+                            outcome.files.iter()
+                                .filter_map(|f| f.file_name()
+                                    .map(|n| n.to_string_lossy().into_owned()))
+                                .collect::<Vec<_>>().join("、"),
+                            outcome.preflight.summary(),
+                            outcome.manifest_path.as_ref()
+                                .map(|p| p.display().to_string())
+                                .unwrap_or_default(),
+                            outcome.snapshot_path.as_ref()
+                                .map(|p| p.display().to_string())
+                                .unwrap_or_else(|| "无".into()))
+                    }
+                    Err(e) => format!("编译失败（原项目不变）: {e}"),
+                };
+                self.push_toast(msg);
             }
         }
         if let Some(rx) = &self.job_rx {
@@ -1993,6 +2052,8 @@ impl NovelStudio {
         cfg.texture = self.texture.id().into();
         cfg.auto_pair = self.auto_pair;
         cfg.smart_punct = self.smart_punct;
+        cfg.mcp_enabled = self.mcp_enabled;
+        cfg.mcp_level = self.mcp_level.id().into();
         cfg.view_memory = self.view_memory.clone();
         cfg.dismissed_hints = self.dismissed_hints.iter().cloned().collect();
         cfg.exported_once = self.exported_once;

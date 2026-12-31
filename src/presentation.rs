@@ -54,6 +54,8 @@ pub const SECTIONS: &[SectionSpec] = &[
     s("dashboard:templates", "dashboard", "模板库 Templates", "项目 / 结构 / 卡模板", false),
     s("dashboard:journey", "dashboard", "路径回顾", "章节 / 快照 / 里程碑 / 字数历程", false),
     s("dashboard:reports", "dashboard", "报告中心 Reports", "出场 / 地点 / 双语进度报告", false),
+    s("dashboard:proposals", "dashboard", "外部提议", "MCP 提议写入，确认才落稿", false),
+    s("dashboard:versions", "dashboard", "版本组与交付", "同批导出成组、标定稿、交付记录", false),
     // Manuscript: paper primary; secondary tools folded.
     s("manuscript:more-tools", "manuscript", "更多写作工具", "连续编辑 / 版本 / 分屏 / 批注 / AI 改写", false),
     // Focus: paper + current line only; settings folded.

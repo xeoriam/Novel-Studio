@@ -364,6 +364,24 @@ impl NovelStudio {
                     .when_some(self.job.as_ref().filter(|j| j.is_active()), |d, job| {
                         d.child(div().text_color(t.accent).child(job.status_line()))
                     })
+                    .when(self.job_cancel.is_some()
+                        && self.job.as_ref().map(|j| j.is_active()).unwrap_or(false), |d| {
+                        d.child(
+                            div().id("job-cancel")
+                                .px(px(space::S2)).rounded(px(radius::MD))
+                                .bg(t.bg_hover).text_color(t.red)
+                                .cursor_pointer()
+                                .hover(|s| s.text_color(t.text_primary))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    if let Some(cancel) = &this.job_cancel {
+                                        cancel.cancel();
+                                    }
+                                    this.status_msg =
+                                        "已请求取消（后台任务在分块间检查取消标志）".into();
+                                    cx.notify();
+                                }))
+                                .child("取消任务"))
+                    })
             })
             .when(self.last_deleted.is_some(), |d| {
                 let title = self.last_deleted.as_ref().map(|(_, t)| t.clone()).unwrap_or_default();
