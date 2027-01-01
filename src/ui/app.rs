@@ -430,6 +430,10 @@ pub(crate) struct NovelStudio {
     pub(crate) mcp_level: crate::mcp::McpLevel,
     pub(crate) delivery_to: Entity<InputState>,
     pub(crate) delivery_note: Entity<InputState>,
+    /// v4.3.0 guide wizard state (kind + answer input).
+    pub(crate) guide_kind: String,
+    pub(crate) guide_answer: Entity<InputState>,
+    pub(crate) guide_loaded_step: Option<(String, usize)>,
     pub(crate) compile_rx: Option<std::sync::mpsc::Receiver<
         Result<crate::export::CompileOutcome, String>>>,
     pub(crate) compile_preset_name_bg: String,
@@ -648,6 +652,7 @@ impl NovelStudio {
         let find_input = make_input(window, cx, "在当前场景查找…（Enter 下一个）");
         let delivery_to = make_input(window, cx, "交付对象，如 编辑部 / 某出版社");
         let delivery_note = make_input(window, cx, "交付备注（可选）");
+        let guide_answer = make_input(window, cx, "向导作答（可跳题，草稿自动保存）");
         let chapter_title = make_input(window, cx, "章节标题");
         let meta_name = make_input(window, cx, "项目名称");
         let meta_desc = make_input(window, cx, "项目简介");
@@ -1099,6 +1104,9 @@ impl NovelStudio {
             mcp_level: crate::mcp::McpLevel::from_id(&layout_cfg.mcp_level),
             delivery_to,
             delivery_note,
+            guide_kind: "interview".into(),
+            guide_answer,
+            guide_loaded_step: None,
             compile_rx: None,
             compile_preset_name_bg: String::new(),
             compile_revision_mode_bg: String::new(),

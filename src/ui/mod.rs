@@ -17,6 +17,7 @@ pub(crate) mod inspector;
 pub(crate) mod knowledge;
 pub(crate) mod manuscript;
 pub(crate) mod nocturne;
+pub(crate) mod guide_panel;
 pub(crate) mod open_delivery;
 pub(crate) mod plot;
 pub(crate) mod scene_ai;

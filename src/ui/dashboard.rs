@@ -209,6 +209,16 @@ impl NovelStudio {
         if self.section_open("dashboard:versions") {
             page = page.child(self.versions_panel(t, cx));
         }
+        page = page.child(fold_header(t, cx, "dashboard:guide",
+            self.section_open("dashboard:guide"), None));
+        if self.section_open("dashboard:guide") {
+            page = page.child(self.guide_panel(t, cx));
+        }
+        page = page.child(fold_header(t, cx, "dashboard:readable",
+            self.section_open("dashboard:readable"), None));
+        if self.section_open("dashboard:readable") {
+            page = page.child(self.readable_panel(t, cx));
+        }
         page = page.child(fold_header(t, cx, "dashboard:stats",
             self.section_open("dashboard:stats"),
             Some(format!("总字数 {} · {} 章 · {} 场景 · 人物/设定 {}/{}",

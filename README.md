@@ -1,4 +1,4 @@
-# Novel Studio v4.2.0（开放与交付）
+# Novel Studio v4.3.0（引导与可读）
 
 Local-first AI 小说创作工作空间。**Rust + GPUI 原生桌面应用**（不是网页套壳、不用 WebView），Linux / Wayland / Niri 优先。所有数据保存在本地，不注册、无遥测；仅打开时后台查一次版本更新（默认开、可关、失败静默、只提醒不自动安装，见 docs/UPDATE.md）；AI 只能提出建议，未经确认不得覆盖原稿。
 
@@ -6,6 +6,12 @@ Local-first AI 小说创作工作空间。**Rust + GPUI 原生桌面应用**（�
 
 > 技术栈说明：PRD/UI_SPEC 原推荐 Tauri 2 + React，用户已明确改定为 Rust + GPUI 原生实现。UI_SPEC 的 CSS Variables/Token 已翻译为 Rust 主题常量（`src/theme.rs`）；图标为 Lucide 官方 SVG（ISC 许可，`assets/icons/`，含 LICENSE 文件），嵌入二进制由 GPUI SVG 元素渲染。
 
+- **引导与可读**（v4.3.0）：人物访谈向导（10 题自写
+  题库）与雪花法向导（6 步生成三幕骨架章/场景/Beat），
+  草稿存 Guides/、确认才落档；纯文本可读（项目说明.md
+  + 元数据导出.json + 外部改动基线检测/认领，不覆盖
+  外部修改）；圆盘菜单评估后不落地（理由与复评条件见
+  指导）。指导 docs/V4.3.0-工程指导.md。
 - **开放与交付**（v4.2.0）：MCP 本机连接默认关
   （`novel-studio --mcp` stdio、无网络端口；只读/
   提议写入分级，提议在书桌页确认才落稿、接受可
