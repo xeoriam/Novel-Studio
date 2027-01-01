@@ -3612,7 +3612,7 @@ mod tests {
         assert!(cause.contains("项目锁") && !next.is_empty());
         let diag = diagnostic_text("1.0.0", &root, None, "restic 未安装");
         assert!(diag.contains("可能原因") && diag.contains("下一步"));
-        assert!(changelog_latest().contains("v4.3.0"));
+        assert!(changelog_latest().contains("v4.4.0"));
         let _ = std::fs::remove_dir_all(&root);
     }
 

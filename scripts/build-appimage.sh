@@ -32,12 +32,20 @@ exec "$HERE/usr/bin/novel-studio" "$@"
 EOF
 chmod +x "$APPDIR/AppRun" "$APPDIR/usr/bin/novel-studio"
 "$APPDIR/usr/bin/novel-studio" --version
+chmod -R a+rX "$APPDIR"
 echo "AppDir 已组装并验证: $APPDIR"
 if [[ "${1:-}" == "--appdir-only" ]]; then exit 0; fi
-if ! command -v appimagetool >/dev/null 2>&1; then
+# APPIMAGETOOL may point at a downloaded appimagetool AppImage;
+# --appimage-extract-and-run avoids needing FUSE (CI/VM friendly).
+TOOL="${APPIMAGETOOL:-appimagetool}"
+if ! command -v "$TOOL" >/dev/null 2>&1 && [[ ! -x "$TOOL" ]]; then
     echo "未找到 appimagetool：AppDir 已就绪，安装 appimagetool 后重跑本脚本即可生成 .AppImage。" >&2
-    echo "（本环境无 appimagetool，未生成 .AppImage 文件——如实标注，见 docs/DISTRIBUTION.md）" >&2
+    echo "（未生成 .AppImage 文件——如实标注，见 docs/DISTRIBUTION.md）" >&2
     exit 3
 fi
-ARCH=x86_64 appimagetool "$APPDIR" "novel-studio-v${VERSION}-x86_64.AppImage"
+if [[ "$TOOL" == *.AppImage || "$TOOL" == */appimagetool ]]; then
+    ARCH=x86_64 "$TOOL" --appimage-extract-and-run "$APPDIR" "novel-studio-v${VERSION}-x86_64.AppImage"
+else
+    ARCH=x86_64 "$TOOL" "$APPDIR" "novel-studio-v${VERSION}-x86_64.AppImage"
+fi
 echo "已生成 novel-studio-v${VERSION}-x86_64.AppImage"

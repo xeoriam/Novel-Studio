@@ -436,7 +436,7 @@ pub fn dust_motes(rate_per_s: f32, t_secs: f32, cap: usize) -> Vec<(f32, f32, f3
         .map(|_| {
             let (x0, y0, ph) = (rng.next_f32(), rng.next_f32(), rng.next_f32());
             let x = (x0 + t_secs * 0.004 * (0.5 + ph)).rem_euclid(1.0);
-            let y = (y0 + (t_secs * 0.05 + ph * 6.28).sin() * 0.01).clamp(0.0, 1.0);
+            let y = (y0 + (t_secs * 0.05 + ph * std::f32::consts::TAU).sin() * 0.01).clamp(0.0, 1.0);
             (x, y, 0.10 + ph * 0.25)
         })
         .collect()

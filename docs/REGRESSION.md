@@ -11,6 +11,21 @@
    无头环境测不了，**任何自动化绿灯都不等于这一层通过**（v0.5.0 教训：
    Xvfb 冒烟只验了进程不崩，没验窗口显示，Wayland 特性缺失漏到了用户真机）。
 
+## v4.4.0（清仓与分发收口，V4 收官，2027-01-01）
+
+工程指导 docs/V4.4.0-工程指导.md。落地：遗留降级
+清仓登记 26 项（src/closeout.rs，--closeout-report，
+doctor 计数）、V4 全程真机验收卡、lint 棘轮门禁
+进 CI（clippy 零 error、warnings/fmt 基线只许降）、
+epubcheck 进 CI（--export-sample-epub）、AppImage
+真产出。零 schema 变更。
+
+降级（如实）：Flatpak 未构建（无 flatpak-builder）；
+epubcheck 本机未跑（无 Java，CI 跑）；截图基线待
+真机；fmt/clippy 棘轮非全清零，基线如实公布。
+
+待真机：V4 验收卡 A–I 全部编号项，未回报不关闭。
+
 ## v4.3.0（引导与可读，2026-12-31）
 
 工程指导 docs/V4.3.0-工程指导.md。落地：人物访谈

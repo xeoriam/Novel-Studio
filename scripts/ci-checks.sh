@@ -112,7 +112,7 @@ fi
 
 # ---------- Scripts / desktop entry ----------
 echo "-- scripts & desktop entry"
-for s in install.sh uninstall.sh setup-ubuntu.sh scripts/smoke.sh scripts/screenshot.sh scripts/ci-checks.sh scripts/build-appimage.sh scripts/sbom.sh scripts/bench.sh; do
+for s in install.sh uninstall.sh setup-ubuntu.sh scripts/smoke.sh scripts/screenshot.sh scripts/ci-checks.sh scripts/build-appimage.sh scripts/sbom.sh scripts/bench.sh scripts/lint-gate.sh; do
     if [ -f "$s" ] && bash -n "$s"; then ok "bash -n $s"
     else bad "bash -n $s failed or file missing"; fi
 done
@@ -130,6 +130,28 @@ done
 if [ -x "$BIN" ]; then
     if "$BIN" --contrast-audit >/dev/null 2>&1; then ok "--contrast-audit passes (AA >= 4.5:1)"
     else bad "--contrast-audit failed"; fi
+fi
+
+# ---------- v4.4 closeout / distribution ----------
+echo "-- v4.4 closeout"
+for f in docs/V4.4.0-工程指导.md docs/V4-真机验收卡.md scripts/lint-baseline.txt scripts/lint-clean-files.txt; do
+    if [ -f "$f" ]; then ok "present: $f"; else bad "missing: $f"; fi
+done
+# Flatpak manifest structural assertions (not a build: no
+# flatpak-builder here, see docs/DISTRIBUTION.md).
+for key in "app-id: org.novelstudio.NovelStudio" "runtime:" "command: novel-studio" "--socket=wayland"; do
+    if grep -qF -- "$key" packaging/org.novelstudio.NovelStudio.yml; then
+        ok "flatpak manifest has: $key"
+    else
+        bad "flatpak manifest missing: $key"
+    fi
+done
+if [ -x "$BIN" ]; then
+    if "$BIN" --closeout-report | grep -q "清仓登记"; then
+        ok "--closeout-report prints registry"
+    else
+        bad "--closeout-report failed"
+    fi
 fi
 
 echo "== ci-checks: $PASS passed, $FAIL failed"

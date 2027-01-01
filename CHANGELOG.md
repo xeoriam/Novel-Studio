@@ -1,5 +1,24 @@
 # Novel Studio 更新日志
 
+## v4.4.0（清仓与分发收口，V4 收官）
+
+依据 docs/V4-大版本指导.md §4 v4.4 与
+docs/V4.4.0-工程指导.md。零 schema 变更，功能不回退。
+
+- 遗留降级清仓登记 src/closeout.rs：V2–V4 已知降级
+  26 项逐项定级（已清仓/接受降级/待真机/待后续/不做）
+  带证据与下一步；`--closeout-report` 输出登记表，
+  doctor 带清仓计数。待真机项未回报不关闭。
+- V4 全程真机验收卡 docs/V4-真机验收卡.md（A–I 编号）。
+- lint 棘轮门禁 scripts/lint-gate.sh 进 CI：clippy
+  零 error（修 approx_constant）、warnings 与 fmt
+  diff 不超基线只许降、新文件逐个 rustfmt 干净。
+- epubcheck 进 CI：`--export-sample-epub` 生成样例，
+  CI 装 JRE+官方 epubcheck 真校验（本机结构断言）。
+- AppImage 真产出（appimagetool extract-and-run，
+  SHA256 见 Release 说明）；Flatpak 清单结构断言进
+  ci-checks，未构建如实标注。
+
 ## v4.3.0（引导与可读）
 
 依据 docs/V4-大版本指导.md §4 v4.3 与

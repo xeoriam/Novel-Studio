@@ -1,4 +1,4 @@
-//! Novel Studio v4.3.0 — Local-first novel creation workspace.
+//! Novel Studio v4.4.0 — Local-first novel creation workspace.
 //! Rust + GPUI native desktop app (Linux / Wayland / Niri first). No WebView.
 //!
 //! Module map: `ui` (GPUI pages/components), `store` (local-first
@@ -8,6 +8,7 @@
 
 mod a11y;
 mod canvas;
+mod closeout;
 mod commands;
 mod delivery;
 mod guide;
@@ -56,6 +57,18 @@ fn main() {
                 Some(path) => std::process::exit(doctor::run_check_update(path)),
                 None => {
                     eprintln!("用法: novel-studio --check-update <更新清单.json>（手动检查本地清单）");
+                    std::process::exit(2);
+                }
+            }
+        }
+        Some("--closeout-report") => {
+            std::process::exit(closeout::run_closeout_report());
+        }
+        Some("--export-sample-epub") => {
+            match args.get(1) {
+                Some(path) => std::process::exit(closeout::run_export_sample_epub(path)),
+                None => {
+                    eprintln!("用法: novel-studio --export-sample-epub <输出.epub>");
                     std::process::exit(2);
                 }
             }

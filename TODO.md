@@ -1,5 +1,14 @@
 # Novel Studio 待办列表
 
+## v4.4.0（清仓与分发收口，V4 收官，2027-01-01）
+- [x] 指导文件 docs/V4.4.0-工程指导.md 先行（含工具探针）
+- [x] 遗留降级清仓登记 26 项定级 + --closeout-report + doctor 计数
+- [x] V4 全程真机验收卡 docs/V4-真机验收卡.md
+- [x] lint 棘轮门禁（clippy 零 error/基线只许降）进 CI
+- [x] epubcheck 进 CI（--export-sample-epub 样例真校验）
+- [x] AppImage 真产出验证；Flatpak 清单断言（未构建如实标注）
+- [ ] 真机：V4 验收卡 A–I 编号回报后关闭待真机项
+
 ## v4.3.0（引导与可读，2026-12-31）
 - [x] 指导文件 docs/V4.3.0-工程指导.md 先行
 - [x] 人物访谈向导 10 题草稿确认落档；雪花向导 6 步三幕骨架

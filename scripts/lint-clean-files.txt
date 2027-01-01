@@ -1,0 +1,3 @@
+# Files that must stay individually rustfmt-clean (v4.4.0 onward:
+# every new/changed .rs file gets added here).
+src/closeout.rs

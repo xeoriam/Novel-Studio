@@ -87,3 +87,15 @@ Linux 优先。`scripts/build-appimage.sh` 与
 脚本 `--appdir-only` 覆盖（本轮实测结果见 REGRESSION.md
 v2.0.0 节）。正式分发仍为 linux-x86_64 tar.gz + install.sh。
 签名：无代码签名，SHA256 随交付记录。
+
+## v4.4.0 分发收口（2027-01-01）
+
+- AppImage 真产出：appimagetool 官方 continuous 版
+  `--appimage-extract-and-run`（免 FUSE）实产
+  novel-studio-v4.4.0-x86_64.AppImage 并验证 --version，
+  SHA256 见 docs/RELEASE-v4.4.0.md。运行仍需 FUSE
+  （或 --appimage-extract-and-run）。
+- Flatpak：清单结构断言进 ci-checks；本环境无
+  flatpak-builder，未构建、未运行，如实标注。
+- CI 门禁：lint 棘轮（scripts/lint-gate.sh）与
+  epubcheck job（官方 epubcheck 校验样例 EPUB）。

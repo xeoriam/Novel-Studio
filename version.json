@@ -1,6 +1,6 @@
 {
-  "notes": "引导与可读：人物访谈/雪花向导、纯文本可读与外部改动认领；自动更新提醒只提醒不自动安装。",
-  "sha256": "71a388563bbfb716ed9de51f6762f350266a4d65417bd332521c084e58316120",
+  "notes": "清仓与分发收口：遗留降级清仓登记、V4真机验收卡、lint棘轮门禁、epubcheck进CI、AppImage真产出；自动更新提醒只提醒不自动安装。",
+  "sha256": "a0ea58fb7b79ecdf9c6104feef3daf194231671150f7bb80878d89c2e52f1ca5",
   "url": "https://github.com/xeoriam/Novel-Studio/releases",
-  "version": "4.3.0"
+  "version": "4.4.0"
 }

@@ -1,0 +1,4 @@
+# Lint ratchet baselines (v4.4.0, measured 2027-01-01).
+# Only ever lower these numbers, in the same commit as the cleanup.
+CLIPPY_WARNINGS_MAX=157
+FMT_HUNKS_MAX=3205
